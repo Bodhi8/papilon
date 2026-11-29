@@ -12,8 +12,8 @@
 
 <p align="center"><em>"Does the flap of a butterfly's wings in Brazil set off a tornado in Texas?" Edward Lorenz</em></p>
 
-Papilon (French for butterfly) is a Bayesian marketing mix modeling framework you can
-check. It chooses each channel's carryover and saturation form by Bayes factor, reports
+Papilon (French for butterfly) is a complex systems framework for Bayesian marketing mix
+modeling that you can check. It chooses each channel's carryover and saturation form by Bayes factor, reports
 when its posterior can't be trusted and falls back to a stronger sampler, plans budgets
 for the case where it is wrong, and is graded in public against simulated brands with
 known returns.
@@ -357,6 +357,6 @@ Curry, B. (2026). Papilon: Bayesian marketing mix modeling with gated importance
 sampling (Version 1.1.0). https://github.com/Bodhi8/papilon
 ```
 
-Built by [Brian Curry](https://vector1.ai), Vector1 Research. Papilon, PyCausalSim and
+Built by [Brian Curry](https://vector1.ai) at Vector1, an agentic research lab with one human and many AI agents. Papilon, PyCausalSim and
 Vector1 are trademarks of Brian Curry. The license covers the code, not the names:
 see [TRADEMARKS.md](TRADEMARKS.md).
