@@ -228,7 +228,9 @@ Guides: [quickstart](docs/quickstart.md), [the knowledge graph](docs/knowledge-g
 [checking the model](docs/checking.md), [AI assistants](docs/ai-assistants.md) and the
 [marketing vocabulary](docs/vocabulary/README.md). The
 [open leaderboard](benchmarks/LEADERBOARD.md) scores models on simulated brands with
-known returns, and [anyone can enter one](benchmarks/SUBMITTING.md).
+known returns, and [anyone can enter one](benchmarks/SUBMITTING.md). The
+[monthly benchmark](benchmarks/MONTHLY.md) reruns it each month on fresh brands and a new
+stress scenario, so the record shows whether Papilon is getting better.
 
 ## What Papilon does not do yet
 

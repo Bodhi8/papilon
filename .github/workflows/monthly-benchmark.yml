@@ -1,0 +1,48 @@
+name: monthly benchmark
+
+# Scores Papilon on fixed, fresh and stress-scenario simulated brands once a month and
+# commits the results (benchmarks/history.jsonl, benchmarks/MONTHLY.md) to main.
+# The fresh-brand seed is drawn inside the run, after the commit under test is fixed.
+
+on:
+  schedule:
+    - cron: "23 10 2 * *"   # 10:23 UTC on the 2nd of each month
+  workflow_dispatch:
+    inputs:
+      worlds:
+        description: "Brands per track"
+        default: "16"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: monthly-benchmark
+  cancel-in-progress: false
+
+jobs:
+  benchmark:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install Papilon and the current PyCausalSim
+        run: pip install -e . pycausalsim
+      - name: Run the benchmark
+        env:
+          MPLBACKEND: Agg
+        run: python benchmarks/monthly.py --worlds "${{ github.event.inputs.worlds || '16' }}" --jobs 4
+      - name: Commit the results
+        run: |
+          git config user.name "papilon-benchmark"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add benchmarks/history.jsonl benchmarks/MONTHLY.md
+          if git diff --cached --quiet; then
+            echo "No changes to commit"
+            exit 0
+          fi
+          git commit -m "Monthly benchmark: $(date -u +%Y-%m)"
+          git push

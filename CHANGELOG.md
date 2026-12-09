@@ -1,6 +1,21 @@
 # Changelog
 
-## 1.1.0 (unreleased)
+## Unreleased
+
+### Added: a monthly benchmark
+- `benchmarks/monthly.py` and the `monthly benchmark` workflow: on the 2nd of each month,
+  every leaderboard entry is scored on the leaderboard's fixed brands (seed 7), on fresh
+  brands from a seed drawn at run time after the commit under test is fixed, and on that
+  month's stress scenario (unobserved competitor campaigns in January 2027, competitor
+  campaigns plus the hard track in February). Results append to
+  `benchmarks/history.jsonl`; `benchmarks/MONTHLY.md` shows Papilon's defaults over time
+  and flags any fixed-brand drop of more than five points.
+- The leaderboard now enters "curve shape chosen" on all three tracks, and was rerun on
+  PyCausalSim 0.7.0. Choosing the curve shape lifts 90% coverage from 70% to 83% on the
+  hard track and from 55% to 84% on S-curve brands, at 95% against 98% on the standard
+  track.
+
+## 1.1.0 (2026-11-24)
 
 ### Added: a no-code scenario planner
 - `scenario_planner(model, path)`: a no-code planner in one self-contained HTML file. Fixed

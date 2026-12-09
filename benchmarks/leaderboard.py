@@ -71,7 +71,7 @@ def least_squares(df, info):
 ENTRIES = {
     "Papilon 1.0, defaults": (papilon_default, ["standard", "hard", "s_curve"],
                               "carryover chosen by Bayes factor, downside-protected plan"),
-    "Papilon 1.0, curve shape chosen": (papilon_shape_chosen, ["s_curve"],
+    "Papilon 1.0, curve shape chosen": (papilon_shape_chosen, ["standard", "hard", "s_curve"],
                                         "also chooses concave or S-shaped saturation by Bayes factor"),
     "Least squares, fixed adstock": (least_squares, ["standard", "hard", "s_curve"],
                                      "reference baseline: regression on adstocked spend, no saturation"),
