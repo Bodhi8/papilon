@@ -50,13 +50,12 @@ def papilon_default(df, info):
     return papilon_estimator(carryover=FAMILIES)(df, info)
 
 
-def papilon_shape_chosen(df, info):
-    """Papilon with the saturation shape chosen by Bayes factor."""
+def papilon_concave(df, info):
+    """Papilon 1.1 defaults: carryover chosen by Bayes factor, concave curves only."""
     import papilon as pp
     ch = info["media"]
     m = pp.MMM(df, target=info["target"], media=ch, date_col=info["date_col"], controls=info["controls"], seed=11)
-    m.compare_models({"concave": {"delayed": ["online_video"]},
-                      "s_curve": {"delayed": ["online_video"], "s_curve": ch}})
+    m.compare_carryover(FAMILIES, shape="keep")
     roi = m.get_roi()
     return {"roas": {c: (roi.loc[c, "roas_mean"], roi.loc[c, "roas_p05"], roi.loc[c, "roas_p95"]) for c in ch},
             "plan": m.optimize_budget(info["total"])["optimal_spend"].to_numpy()}
@@ -69,10 +68,12 @@ def least_squares(df, info):
 
 # name -> (function, tracks it enters, one-line description)
 ENTRIES = {
-    "Papilon 1.0, defaults": (papilon_default, ["standard", "hard", "s_curve"],
-                              "carryover chosen by Bayes factor, downside-protected plan"),
-    "Papilon 1.0, curve shape chosen": (papilon_shape_chosen, ["standard", "hard", "s_curve"],
-                                        "also chooses concave or S-shaped saturation by Bayes factor"),
+    "Papilon, defaults": (papilon_default, ["standard", "hard", "s_curve"],
+                          "carryover and curve shape chosen together by Bayes factor (the default "
+                          "since 1.2), downside-protected plan"),
+    "Papilon 1.1 defaults, concave curves": (papilon_concave, ["standard", "hard", "s_curve"],
+                                             "carryover chosen by Bayes factor, concave curves only "
+                                             "(compare_carryover(shape=\"keep\"))"),
     "Least squares, fixed adstock": (least_squares, ["standard", "hard", "s_curve"],
                                      "reference baseline: regression on adstocked spend, no saturation"),
 }

@@ -17,7 +17,7 @@ def _summary(cov, lost, cap=0.4):
 
 
 def _run(month, cov, lost):
-    s = {"Papilon 1.0, defaults": _summary(cov, lost),
+    s = {monthly.DEFAULT_ENTRY: _summary(cov, lost),
          "Least squares, fixed adstock": _summary(0.45, 0.5, -0.2)}
     return {"month": month, "run_at": "2027-01-02T10:23:00+00:00", "commit": "abc1234def",
             "papilon": "1.1.0", "pycausalsim": "0.7.0", "fresh_seed": 123, "brands_per_track": 16,
@@ -76,3 +76,12 @@ def test_history_round_trip(tmp_path):
     path.write_text("".join(json.dumps(r) + "\n" for r in [_run("2027-01", 0.98, 0.0)]))
     assert monthly.load_history(path)[0]["month"] == "2027-01"
     assert monthly.load_history(tmp_path / "missing.jsonl") == []
+
+
+def test_default_entry_is_found_under_its_pre_1_2_name():
+    old = _run("2026-12", 0.98, 0.0)
+    old["sets"]["fixed"] = {t: {("Papilon 1.0, defaults" if k == monthly.DEFAULT_ENTRY else k): v
+                                for k, v in e.items()} for t, e in old["sets"]["fixed"].items()}
+    new = _run("2027-01", 0.90, 0.12)
+    assert any("coverage fell" in f for f in monthly.regressions([old, new]))
+    assert "| 2026-12 | fixed | standard | 98% | 0% |" in monthly.render([old, new])

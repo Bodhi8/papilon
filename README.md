@@ -74,7 +74,8 @@ model = pp.MMM(
     seed=11,
 )
 
-# Does online video's effect peak after the week it runs? Let the data decide.
+# Does online video's effect peak after the week it runs, and is each curve concave or
+# S-shaped? Let the data decide both.
 families = model.compare_carryover({
     "all_geometric": [],
     "video_delayed": ["online_video"],
@@ -88,15 +89,17 @@ plan.attrs["summary"]   # expected gain, 90% interval, chance it beats the curre
 Output from `examples/mmm_quickstart.py`, abridged (spend and sales in $ thousands):
 
 ```
-               log_evidence  log_bayes_factor_vs_best  probability  ess_fraction verdict
-all_geometric       242.639                   -20.991          0.0         0.146  ACCEPT
-video_delayed       263.629                     0.000          1.0         0.140  ACCEPT
+                        log_evidence  log_bayes_factor_vs_best  probability  ess_fraction verdict
+all_geometric                242.642                   -20.914        0.000         0.148  ACCEPT
+all_geometric, s_curve       246.992                   -16.564        0.000         0.133  ACCEPT
+video_delayed                263.557                     0.000        0.763         0.238  ACCEPT
+video_delayed, s_curve       262.390                    -1.166        0.237         0.110  ACCEPT
 
                 spend  roas_mean  roas_p05  roas_p95  mroas_mean  true_roas
-paid_search   4729.95       0.65      0.04      1.76        0.30       1.25
-paid_social   7678.08       0.95      0.42      1.68        0.47       1.50
-online_video  7369.53       1.75      1.50      2.02        0.86       1.57
-display       3497.10       0.63      0.04      1.54        0.31       0.74
+paid_search   4729.95       0.65      0.07      1.58        0.30       1.25
+paid_social   7678.08       0.99      0.46      1.72        0.47       1.50
+online_video  7369.53       1.76      1.51      2.01        0.86       1.57
+display       3497.10       0.64      0.11      1.57        0.32       0.74
 
               current_spend  optimal_spend  change_in_spend  outside_support
 paid_search            30.3           20.7             -9.6            False
@@ -292,6 +295,24 @@ Differences of a few points are within the noise of 16 brands. A least-squares
 regression on adstocked spend, graded on the same standard brands, holds the truth 45%
 of the time and its plans lose money for half of them. Brands with launches the model
 cannot see remain the weak spot; the learning loop's tests are the remedy (see above).
+
+1.2.0 makes `compare_carryover` choose the curve shape as well as the carryover: each
+carryover family is also fitted with S-shaped curves, and the Bayes factor picks among
+them. On the [open leaderboard](benchmarks/LEADERBOARD.md) (16 brands per track), against
+1.1's concave-only default:
+
+| Track | 90% range holds the truth | ROAS bias | Plans that lost money |
+|---|---|---|---|
+| Standard | 98% → 95% | +0.13 → +0.11 | 0% → 0% |
+| Hard (unobserved launches) | 70% → 83% | +0.82 → +0.31 | 31% → 31% |
+| S-curve | 55% → 83% | +0.78 → +0.42 | 6% → 0% |
+
+The hard and S-curve gains are large next to the sampler's own noise (rerunning the same
+comparison with the families fitted in a different order moves coverage by up to three
+points). The standard-track change is within it. The default does not stop money-losing
+plans on the hard track, where hidden launches, not curve shape, are the cause, and
+fitting takes about three times as long. `compare_carryover(..., shape="keep")` restores
+1.1's behavior.
 
 ## How the model is fit
 
