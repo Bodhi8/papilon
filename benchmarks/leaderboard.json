@@ -1,6 +1,6 @@
 {
-  "papilon": "1.0.0",
-  "pycausalsim": "0.6.0",
+  "papilon": "1.1.0",
+  "pycausalsim": "0.7.0",
   "seed": 7,
   "brands_per_track": 16,
   "tracks": {
@@ -8,35 +8,51 @@
       "Papilon 1.0, defaults": {
         "brands": 16,
         "coverage_90": 0.984375,
-        "abs_error": 0.3221860715189381,
-        "bias": 0.12794778915004812,
-        "plan_capture": 0.47617278580924316,
+        "abs_error": 0.32212440539936055,
+        "bias": 0.12694772993500697,
+        "plan_capture": 0.49283174211181663,
+        "plan_lost_money": 0.0
+      },
+      "Papilon 1.0, curve shape chosen": {
+        "brands": 16,
+        "coverage_90": 0.953125,
+        "abs_error": 0.32102454864406926,
+        "bias": 0.11776116588489534,
+        "plan_capture": 0.45505196784821156,
         "plan_lost_money": 0.0
       },
       "Least squares, fixed adstock": {
         "brands": 16,
         "coverage_90": 0.453125,
-        "abs_error": 0.6556737080953386,
-        "bias": -0.3346171710304541,
-        "plan_capture": -0.24474829439038268,
+        "abs_error": 0.6556737080953354,
+        "bias": -0.3346171710304514,
+        "plan_capture": -0.2447482943902014,
         "plan_lost_money": 0.5
       }
     },
     "hard": {
       "Papilon 1.0, defaults": {
         "brands": 16,
-        "coverage_90": 0.6875,
-        "abs_error": 0.9237139205734836,
-        "bias": 0.8178863548669792,
-        "plan_capture": 0.2920927987709699,
+        "coverage_90": 0.703125,
+        "abs_error": 0.9233051520164183,
+        "bias": 0.8173366737062653,
+        "plan_capture": 0.28398770043173927,
         "plan_lost_money": 0.3125
+      },
+      "Papilon 1.0, curve shape chosen": {
+        "brands": 16,
+        "coverage_90": 0.828125,
+        "abs_error": 0.5292204233455381,
+        "bias": 0.3181771916876087,
+        "plan_capture": 0.3621685130953273,
+        "plan_lost_money": 0.25
       },
       "Least squares, fixed adstock": {
         "brands": 16,
         "coverage_90": 0.421875,
-        "abs_error": 0.9827079475389761,
-        "bias": 0.335501366549115,
-        "plan_capture": -0.23633971950021607,
+        "abs_error": 0.9827079475389721,
+        "bias": 0.3355013665491215,
+        "plan_capture": -0.23633971950068552,
         "plan_lost_money": 0.4375
       }
     },
@@ -44,25 +60,25 @@
       "Papilon 1.0, defaults": {
         "brands": 16,
         "coverage_90": 0.546875,
-        "abs_error": 0.7964297566425151,
-        "bias": 0.7824297710157662,
-        "plan_capture": 0.38456845501415715,
+        "abs_error": 0.7946407477583655,
+        "bias": 0.7806160185907838,
+        "plan_capture": 0.3848093065394723,
         "plan_lost_money": 0.0625
       },
       "Papilon 1.0, curve shape chosen": {
         "brands": 16,
-        "coverage_90": 0.8125,
-        "abs_error": 0.5188849565788145,
-        "bias": 0.43131274209639825,
-        "plan_capture": 0.3676952584915293,
+        "coverage_90": 0.84375,
+        "abs_error": 0.5005737833700545,
+        "bias": 0.40698712092834943,
+        "plan_capture": 0.36447362746104456,
         "plan_lost_money": 0.0
       },
       "Least squares, fixed adstock": {
         "brands": 16,
         "coverage_90": 0.640625,
-        "abs_error": 0.7013063668320214,
-        "bias": 0.2549745692837973,
-        "plan_capture": 0.0367237867116144,
+        "abs_error": 0.7013063668320152,
+        "bias": 0.25497456928379314,
+        "plan_capture": 0.03672378671171712,
         "plan_lost_money": 0.5
       }
     }
