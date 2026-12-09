@@ -77,8 +77,18 @@ SCHEDULE = {
 OUTSIDE: dict = {}
 
 # Scored on every set. The baseline stays in so a month's difficulty is visible.
-MONTHLY_ENTRIES = ["Papilon 1.0, defaults", "Papilon 1.0, curve shape chosen",
+MONTHLY_ENTRIES = ["Papilon, defaults", "Papilon 1.1 defaults, concave curves",
                    "Least squares, fixed adstock"]
+# The entry tracked over time. Runs before 1.2 recorded it as "Papilon 1.0, defaults".
+DEFAULT_ENTRY = "Papilon, defaults"
+DEFAULT_ALIASES = (DEFAULT_ENTRY, "Papilon 1.0, defaults")
+
+
+def _default_of(entries: dict):
+    for name in DEFAULT_ALIASES:
+        if name in entries:
+            return entries[name]
+    return None
 
 
 def scenario_for(month: str) -> str:
@@ -148,14 +158,14 @@ def load_history(path: Path = HISTORY) -> list[dict]:
     return [json.loads(line) for line in path.read_text().splitlines() if line.strip()]
 
 
-def regressions(history: list[dict], entry: str = "Papilon 1.0, defaults", tol: float = 0.05) -> list[str]:
-    """Fixed-set drops of more than ``tol`` between the last two runs, in words."""
+def regressions(history: list[dict], tol: float = 0.05) -> list[str]:
+    """Fixed-set drops of more than ``tol`` in Papilon's defaults between the last two runs, in words."""
     if len(history) < 2:
         return []
     prev, last = history[-2]["sets"].get("fixed", {}), history[-1]["sets"].get("fixed", {})
     notes = []
     for track in last:
-        a, b = prev.get(track, {}).get(entry), last[track].get(entry)
+        a, b = _default_of(prev.get(track, {})), _default_of(last[track])
         if not a or not b:
             continue
         if b["coverage_90"] < a["coverage_90"] - tol:
@@ -188,7 +198,7 @@ def render(history: list[dict]) -> str:
     for run_ in history:
         for set_name in ("fixed", "fresh", "scenario", "outside"):
             for label, entries in run_["sets"].get(set_name, {}).items():
-                s = entries.get("Papilon 1.0, defaults")
+                s = _default_of(entries)
                 if s:
                     lines.append(f"| {run_['month']} | {set_name} | {label} | {s['coverage_90']:.0%} | "
                                  f"{s['plan_lost_money']:.0%} | {s['plan_capture']:.0%} |")

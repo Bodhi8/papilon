@@ -1,6 +1,27 @@
 # Changelog
 
-## Unreleased
+## 1.2.0 (unreleased)
+
+### Changed: `compare_carryover` chooses the curve shape too
+- `compare_carryover(candidates, shape="choose")`, the new default, fits each carryover
+  family twice: with the constructor's saturation and with every paid channel left at the
+  default concave curve switched to an S-curve (named `"<family>, s_curve"`). The Bayes
+  factor picks among all of them. Channels set to `s_curve` or `logistic` in the
+  constructor keep their form. `shape="keep"` restores 1.1's carryover-only comparison.
+- Why: on the leaderboard's brands, against 1.1's default, 90% coverage rose from 70% to
+  83% on the hard track and from 55% to 83% on S-curve brands, and ROAS bias on the hard
+  track fell from +0.82 to +0.31. Standard brands moved from 98% to 95%, within the
+  sampler's own noise of about three points. A separate test on the December monthly
+  brands gave the same picture on fresh brands (S-curve 39% to 91%, hard 69% to 83%).
+  Money-losing plans on the hard track did not improve.
+- Cost: fitting takes about three times as long (8.6 against 2.9 seconds a brand on the
+  benchmark). `Loop` refreshes inherit the new default.
+- Results change for anyone calling `compare_carryover` without `shape`, which is why this
+  is a minor version and not a patch.
+- Leaderboard and monthly benchmark: "Papilon, defaults" now runs 1.2's default, and
+  "Papilon 1.1 defaults, concave curves" keeps the old one for comparison. The earlier
+  "curve shape chosen" entry, which also fixed video as delayed, is retired. Monthly
+  history recorded before 1.2 under "Papilon 1.0, defaults" is read as the same series.
 
 ### Added: a monthly benchmark
 - `benchmarks/monthly.py` and the `monthly benchmark` workflow: on the 2nd of each month,
@@ -10,10 +31,7 @@
   campaigns plus the hard track in February). Results append to
   `benchmarks/history.jsonl`; `benchmarks/MONTHLY.md` shows Papilon's defaults over time
   and flags any fixed-brand drop of more than five points.
-- The leaderboard now enters "curve shape chosen" on all three tracks, and was rerun on
-  PyCausalSim 0.7.0. Choosing the curve shape lifts 90% coverage from 70% to 83% on the
-  hard track and from 55% to 84% on S-curve brands, at 95% against 98% on the standard
-  track.
+- The leaderboard was rerun on PyCausalSim 0.7.0.
 
 ## 1.1.0 (2026-11-24)
 

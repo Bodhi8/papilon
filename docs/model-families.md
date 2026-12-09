@@ -3,7 +3,9 @@
 Each channel's response has three parts: how spend carries over into later periods,
 how the carried-over spend saturates, and whether the effect is constant. Each part has
 several forms, and `compare_models` lets the data choose between them by marginal
-likelihood.
+likelihood. `compare_carryover` is the shortcut most models need: since 1.2 it compares
+each carryover family with concave and with S-shaped curves, so the data chooses both
+(`shape="keep"` compares carryover only).
 
 | Part | Form | Parameters | Use when |
 |---|---|---|---|

@@ -11,8 +11,8 @@ Search spend follows demand; launches are visible in spend.
 
 | Entry | 90% range holds the truth | ROAS error | Bias | Best gain captured | Plans that lost money |
 |---|---|---|---|---|---|
-| Papilon 1.0, defaults | 98% | 0.32 | +0.13 | 49% | 0% |
-| Papilon 1.0, curve shape chosen | 95% | 0.32 | +0.12 | 46% | 0% |
+| Papilon 1.1 defaults, concave curves | 98% | 0.32 | +0.13 | 49% | 0% |
+| Papilon, defaults | 95% | 0.33 | +0.11 | 46% | 0% |
 | Least squares, fixed adstock | 45% | 0.66 | -0.33 | -24% | 50% |
 
 ## Track: hard
@@ -21,8 +21,8 @@ Adds unobserved launches that lift spend and sales together, and creative wear-o
 
 | Entry | 90% range holds the truth | ROAS error | Bias | Best gain captured | Plans that lost money |
 |---|---|---|---|---|---|
-| Papilon 1.0, curve shape chosen | 83% | 0.53 | +0.32 | 36% | 25% |
-| Papilon 1.0, defaults | 70% | 0.92 | +0.82 | 28% | 31% |
+| Papilon, defaults | 83% | 0.52 | +0.31 | 38% | 31% |
+| Papilon 1.1 defaults, concave curves | 70% | 0.92 | +0.82 | 28% | 31% |
 | Least squares, fixed adstock | 42% | 0.98 | +0.34 | -24% | 44% |
 
 ## Track: s_curve
@@ -31,8 +31,8 @@ Every channel's true response is S-shaped.
 
 | Entry | 90% range holds the truth | ROAS error | Bias | Best gain captured | Plans that lost money |
 |---|---|---|---|---|---|
-| Papilon 1.0, defaults | 55% | 0.79 | +0.78 | 38% | 6% |
-| Papilon 1.0, curve shape chosen | 84% | 0.50 | +0.41 | 36% | 0% |
+| Papilon 1.1 defaults, concave curves | 55% | 0.79 | +0.78 | 38% | 6% |
+| Papilon, defaults | 83% | 0.51 | +0.42 | 37% | 0% |
 | Least squares, fixed adstock | 64% | 0.70 | +0.25 | 4% | 50% |
 
 ## Reading the columns
@@ -45,8 +45,8 @@ Every channel's true response is S-shaped.
 
 ## Entries
 
-- **Papilon 1.0, defaults**: carryover chosen by Bayes factor, downside-protected plan.
-- **Papilon 1.0, curve shape chosen**: also chooses concave or S-shaped saturation by Bayes factor.
+- **Papilon, defaults**: carryover and curve shape chosen together by Bayes factor (the default since 1.2), downside-protected plan.
+- **Papilon 1.1 defaults, concave curves**: carryover chosen by Bayes factor, concave curves only (compare_carryover(shape="keep")).
 - **Least squares, fixed adstock**: reference baseline: regression on adstocked spend, no saturation.
 
 Simulated brands are kinder than real data in ways the generator does not capture. A good score

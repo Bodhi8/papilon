@@ -68,8 +68,10 @@ def test_bayes_factor_recovers_delayed_video(data):
     m = pp.MMM(df, target="sales", media=MEDIA, date_col="date",
                controls=["price_index", "promo"], seed=11)
     fam = m.compare_carryover({"all_geometric": [], "video_delayed": ["online_video"]})
+    # The data are concave: the concave twin wins, and delayed video carries the evidence
+    # whichever curve shape it is paired with.
     assert fam["probability"].idxmax() == "video_delayed"
-    assert fam.loc["video_delayed", "probability"] > 0.99
+    assert fam.loc[["video_delayed", "video_delayed, s_curve"], "probability"].sum() > 0.99
     assert abs(m.parameters().loc["online_video", "peak_lag"] - 2.0) < 0.5
     roi = m.get_roi()
     true_video = truth["summary"]["online_video"]["roas"]
@@ -165,3 +167,28 @@ def test_effect_prior_is_on_the_roas_scale(data):
     custom = pp.MMM(df, target="sales", media=MEDIA, date_col="date", roas_prior_scale={"display": 4.0})
     assert custom._b_scale["display"] == pytest.approx(2 * s["display"])
     assert custom._b_scale["paid_search"] == pytest.approx(s["paid_search"])
+
+
+def test_compare_carryover_rejects_unknown_shape(data):
+    df, _ = data
+    m = pp.MMM(df, target="sales", media=MEDIA, date_col="date")
+    with pytest.raises(ValueError):
+        m.compare_carryover({"all_geometric": []}, shape="convex")
+
+
+@pytest.mark.slow
+def test_compare_carryover_chooses_shape_by_default_and_keep_matches_1_1(data):
+    df, _ = data
+    kw = dict(target="sales", media=MEDIA, date_col="date", controls=["price_index", "promo"], seed=11)
+    cands = {"all_geometric": [], "video_delayed": ["online_video"]}
+    both = pp.MMM(df, **kw).compare_carryover(cands)
+    assert list(both.index) == ["all_geometric", "all_geometric, s_curve",
+                                "video_delayed", "video_delayed, s_curve"]
+    assert abs(both["probability"].sum() - 1) < 1e-9
+    keep = pp.MMM(df, **kw).compare_carryover(cands, shape="keep")
+    assert list(keep.index) == ["all_geometric", "video_delayed"]
+    # A channel the user already set to S-curve stays one; only concave paid channels flip.
+    set_one = pp.MMM(df, s_curve=["display"], **kw)
+    set_one.compare_carryover({"all_geometric": []})
+    assert set(set_one.family_probabilities) == {"all_geometric", "all_geometric, s_curve"}
+    assert set_one._fam.sat["display"] == "s_curve"
