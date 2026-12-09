@@ -66,7 +66,7 @@ def test_report_lists_each_month_and_flags_regressions(tmp_path):
     assert "| 2027-02 | fixed | standard | 90% | 12% |" in text
     assert "Regression on the fixed brands" in text
     assert "commit `abc1234`" in text
-    assert "—" not in text and "–" not in text
+    assert "\u2014" not in text and "\u2013" not in text
     assert monthly.render([]).endswith("No runs yet.\n")
 
 
