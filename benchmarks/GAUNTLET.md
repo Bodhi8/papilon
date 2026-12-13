@@ -60,7 +60,9 @@ points there), not of the tables.*
 | Difference in differences | 23.20 | 8.27 | 68.37 | 68.99 | +2.50 | 96% of KPIs |
 
 Error in percentage points of lift. Average: mean over KPIs of each KPI's error. Noisiest
-quarter: the KPIs where difference in differences does worst. Bias: mean placebo lift.
+quarter: the KPIs where difference in differences does worst. Bias: mean placebo lift. Papilon
+lower on: share of KPIs where the released Papilon's error is below that engine's (so the v1
+row says the released version beats v1 on 31% of KPIs).
 One CausalImpact run failed; that placebo is left out for every engine.
 
 Papilon's average error is 9.1% (90% range 6.0 to 12.3) lower than GeoLift's, 8.8% (90% range 4.5 to 13.1)
