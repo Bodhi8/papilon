@@ -2,6 +2,30 @@
 
 ## Unreleased
 
+### Added: channels that work through branded search
+- `MediatedMMM(data, target, media, date_col, mediator, mediator_media)`: two linked models,
+  one for the mediator (branded search volume) and one for sales with the mediator as a
+  control. A channel's total effect is its direct effect plus the change in sales that
+  follows from the change it made in the mediator, computed draw by draw. `effects()`,
+  `get_roi()`, `mediator_effect()` and `summary()` report both paths and what a single
+  model with the mediator as a control would say.
+- `MarketingGraph.mediator(name, sources, column, confounds)`: a driver that channels raise
+  and that raises the outcome. `mediates()` accepts a mediator as its target. The audit adds
+  `blocked_mediator` (a single model holds the mediator fixed, so the source channel is
+  understated) and `unmeasured_mediator`; `build_mediated_model()` fits both paths.
+- `make_synthetic_mediated_mmm()`: a brand where TV works partly through branded search and
+  paid search spend follows search volume, with the truth. `benchmarks/mediation.py`: on 20
+  such brands the 90% interval for TV's total effect held the truth in 18; a single model
+  with search volume as a control reported 61% of TV's true effect on average.
+
+### Added: Google data connectors
+- `papilon.connectors` with the `google` extra: `search_console()` (branded and non-branded
+  impressions and clicks), `ga4()` (outcomes by date and region) and `google_ads()` (spend,
+  impressions and clicks per channel, by campaign name or type, optionally by region),
+  each returning complete weeks. `to_weekly()`, `join_weekly()` and `ads_channels()` shape
+  the data; `search_console_export_sql()`, `ga4_export_sql()` and
+  `google_ads_transfer_sql()` write queries for the BigQuery exports.
+
 ### Changed
 - The geo experiment placebo benchmark is now `benchmarks/placebo_benchmark.py` (with
   `placebo_benchmark_engines.R` and `PLACEBO_BENCHMARK.md`); its data folder variable is

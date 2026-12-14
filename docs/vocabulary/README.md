@@ -13,7 +13,7 @@ tools. `papilon.MarketingGraph.to_jsonld()` writes it; the context file is
 |---|---|
 | `Outcome` | The quantity being explained, usually sales or revenue per period |
 | `Channel` | A paid media channel with spend per period |
-| `Driver` | Anything else that moves the outcome or a channel's spend: seasonality, price, a launch, a competitor |
+| `Driver` | Anything else that moves the outcome or a channel's spend: seasonality, price, a launch, a competitor. A driver of kind `mediator` (branded search volume) is raised by channels and raises the outcome |
 | `Group` | A set of channels that belong together, such as all search |
 | `Experiment` | A lift test or geo experiment that measured a channel's return |
 
@@ -23,7 +23,7 @@ tools. `papilon.MarketingGraph.to_jsonld()` writes it; the context file is
 |---|---|---|
 | `drives` | Channel or Driver, Outcome | Changes in the source cause changes in the outcome |
 | `sets_spend` | Driver, Channel | The brand spends more on the channel when the driver is high |
-| `mediates` | Channel, Channel | Part of the first channel's effect on the outcome arrives through the second |
+| `mediates` | Channel, Channel or mediator | Part of the first channel's effect on the outcome arrives through the second |
 | `belongs_to` | Channel, Group | Membership; not causal |
 | `measured_by` | Channel, Experiment | The experiment measured this channel; not causal |
 

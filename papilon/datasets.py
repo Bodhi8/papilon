@@ -20,7 +20,7 @@ import pandas as pd
 
 from .mmm.transforms import delayed_adstock, geometric_adstock, hill
 
-__all__ = ["make_synthetic_mmm", "make_synthetic_geo_mmm"]
+__all__ = ["make_synthetic_mmm", "make_synthetic_geo_mmm", "make_synthetic_mediated_mmm"]
 
 CHANNELS = ["paid_search", "paid_social", "online_video", "display"]
 TRUTH = {
@@ -128,3 +128,71 @@ def make_synthetic_geo_mmm(n_geos: int = 8, n_weeks: int = 156, seed: int = 2026
     truth = {"shared": shared, "regional": regional,
              "national_roas": {c: float(num[j] / den[j]) for j, c in enumerate(media)}}
     return pd.concat(rows, ignore_index=True), truth
+
+
+MEDIATED = {
+    "tv_to_search": {"adstock": "geometric", "alpha": 0.50, "half_sat": 60.0, "beta": 40.0},
+    "tv": {"adstock": "geometric", "alpha": 0.50, "half_sat": 70.0, "beta": 100.0},
+    "paid_social": {"adstock": "geometric", "alpha": 0.40, "half_sat": 50.0, "beta": 120.0},
+    "paid_search": {"adstock": "geometric", "alpha": 0.20, "half_sat": 40.0, "beta": 60.0},
+    "search_to_sales": 2.0,
+}
+
+
+def make_synthetic_mediated_mmm(n_weeks: int = 156, seed: int = 2026, l_max: int = 8):
+    """Weekly sales where part of TV's effect runs through branded search, with the truth.
+
+    TV runs in flights that grow with the season and raises branded search volume
+    (an index near 100), which raises sales; TV also moves sales directly. Paid
+    search spend follows branded search volume, as it does when search budgets are
+    not capped, so search volume is also a confounder for paid search. Paid social
+    has a direct effect only. Spend and sales are in $ thousands.
+
+    The truth is each channel's effect with every other channel's spend held as it
+    ran: TV's total effect is its direct effect plus the change in sales that follows
+    from the change it made in branded search.
+
+    Returns
+    -------
+    df : DataFrame with date, tv, paid_social, paid_search, branded_search and sales.
+    truth : dict with the generating parameters and, per channel, the true
+        contribution and ROAS; for TV also the direct and indirect parts and the
+        share of its effect that runs through branded search.
+    """
+    rng = np.random.default_rng(seed)
+    t = np.arange(n_weeks)
+    dates = pd.date_range("2023-01-02", periods=n_weeks, freq="W-MON")
+    season = np.sin(2 * np.pi * t / 52.18)
+    on = (t % 8) < 3
+    tv = np.where(on, rng.uniform(60, 110, n_weeks) * (1 + 0.5 * season), rng.uniform(0, 4, n_weeks))
+    social = rng.gamma(4.0, 10.0, n_weeks)
+
+    shock = np.zeros(n_weeks)                       # organic interest: persistent, unrelated to media
+    e = rng.normal(0, 5.0, n_weeks)
+    for i in range(n_weeks):
+        shock[i] = (0.5 * shock[i - 1] if i else 0.0) + e[i]
+    tv_q = _effect(tv, MEDIATED["tv_to_search"], l_max)
+    query = 100 * (1 + 0.15 * season) + 3.0 * t / 52.18 + tv_q + shock
+    search = 0.3 * query * np.exp(rng.normal(0, 0.2, n_weeks))
+
+    g = MEDIATED["search_to_sales"]
+    base = 500 + 30 * t / 52.18 + 80 * season
+    direct = {"tv": _effect(tv, MEDIATED["tv"], l_max),
+              "paid_social": _effect(social, MEDIATED["paid_social"], l_max),
+              "paid_search": _effect(search, MEDIATED["paid_search"], l_max)}
+    sales = base + g * query + sum(direct.values()) + rng.normal(0, 25.0, n_weeks)
+
+    df = pd.DataFrame({"date": dates, "tv": np.round(tv, 2), "paid_social": np.round(social, 2),
+                       "paid_search": np.round(search, 2), "branded_search": np.round(query, 3),
+                       "sales": np.round(sales, 2)})
+    indirect = g * tv_q.sum()
+    summary = {c: {"spend_total": float(s.sum()), "contribution_total": float(direct[c].sum()),
+                   "roas": float(direct[c].sum() / s.sum())}
+               for c, s in (("tv", tv), ("paid_social", social), ("paid_search", search))}
+    summary["tv"] |= {"direct": float(direct["tv"].sum()), "indirect": float(indirect),
+                      "contribution_total": float(direct["tv"].sum() + indirect),
+                      "roas": float((direct["tv"].sum() + indirect) / tv.sum()),
+                      "share_indirect": float(indirect / (direct["tv"].sum() + indirect)),
+                      "search_volume_from_tv": float(tv_q.sum())}
+    truth = {"parameters": MEDIATED, "l_max": l_max, "seed": seed, "summary": summary}
+    return df, truth

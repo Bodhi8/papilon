@@ -14,14 +14,14 @@
 """Papilon: marketing mix modeling, causal data simulation and complex-systems tools."""
 
 from .causal import infer_causal_structure
-from .datasets import make_synthetic_geo_mmm, make_synthetic_mmm
+from .datasets import make_synthetic_geo_mmm, make_synthetic_mediated_mmm, make_synthetic_mmm
 from .discovery import discover_structure
 from .energy import energy_score
 from .entropy import joint_entropy, shannon_entropy
 from .experiment import GeoLiftResult, GeoLiftTest
 from .graph import MarketingGraph
 from .loop import Loop
-from .mmm import MMM
+from .mmm import MMM, MediatedMMM
 from .mmm.geo import GeoMMM
 from .optimizer import grid_search_optimize
 from .planner import scenario_planner
@@ -34,12 +34,14 @@ __version__ = "1.2.0"
 __all__ = [
     "MMM",
     "GeoMMM",
+    "MediatedMMM",
     "GeoLiftTest",
     "GeoLiftResult",
     "Loop",
     "MarketingGraph",
     "make_synthetic_mmm",
     "make_synthetic_geo_mmm",
+    "make_synthetic_mediated_mmm",
     "shannon_entropy",
     "joint_entropy",
     "simulate_kde_scenarios",
