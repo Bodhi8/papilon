@@ -1,10 +1,10 @@
 #   Copyright 2024 - 2026 Brian Curry / Vector1 Research
 #   Licensed under the Apache License, Version 2.0. See LICENSE.
 # GeoLift 2.7.5 (augsynth, model "none", fixed effects) and CausalImpact 1.4.1 defaults on placebo rows lo..hi
-args <- commandArgs(TRUE); lo <- as.integer(args[1]); hi <- as.integer(args[2]); outf <- file.path(Sys.getenv("GAUNTLET_DATA", "benchmarks/gauntlet_data"), "bench", args[3])
+args <- commandArgs(TRUE); lo <- as.integer(args[1]); hi <- as.integer(args[2]); outf <- file.path(Sys.getenv("PLACEBO_BENCHMARK_DATA", "benchmarks/placebo_benchmark_data"), "bench", args[3])
 # needs GeoLift (github.com/facebookincubator/GeoLift-Legacy), augsynth (github.com/ebenmichael/augsynth), CausalImpact
 suppressMessages({library(GeoLift); library(CausalImpact); library(zoo)})
-B <- file.path(Sys.getenv("GAUNTLET_DATA", "benchmarks/gauntlet_data"), "bench")
+B <- file.path(Sys.getenv("PLACEBO_BENCHMARK_DATA", "benchmarks/placebo_benchmark_data"), "bench")
 kp <- read.csv(file.path(B,"kpis.csv")); sp <- read.csv(file.path(B,"specs.csv"), stringsAsFactors=FALSE)
 panels <- lapply(kp$idx, function(i) as.matrix(read.csv(file.path(B, sprintf("panel_%d.csv", i)), check.names=FALSE)))
 names(panels) <- kp$kpi

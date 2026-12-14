@@ -37,7 +37,7 @@ control regions for that, windows of the test's length inside the pre-period are
 instead, with the ridge model.
 
 Graded on placebo tests (true lift zero) against GeoLift, CausalImpact, Meridian GeoX and
-difference in differences: see ``benchmarks/GAUNTLET.md``.
+difference in differences: see ``benchmarks/PLACEBO_BENCHMARK.md``.
 """
 from __future__ import annotations
 
@@ -288,8 +288,8 @@ class GeoLiftTest:
         Picks ``n`` random groups of control regions (the treated group's size, or ``share``
         of the controls), pretends each was treated over the last ``L`` pre-period periods
         and reads it out exactly as ``fit`` would, model choice included. The truth is zero.
-        Returns the root mean squared lift in percentage points (the Model Reliability Index
-        of Haus's Gauntlet), its bias and how often the 90% range held zero.
+        Returns the root mean squared lift in percentage points (the placebo error), its bias
+        and how often the 90% range held zero.
         """
         rng = np.random.default_rng(seed)
         P = self.wide.loc[self.pre, self.controls].to_numpy(float)
