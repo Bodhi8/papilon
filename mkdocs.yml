@@ -23,6 +23,8 @@ nav:
       - Calibrating with experiments: calibration.md
       - Geo models: geo.md
       - Geo experiments: geo-experiments.md
+      - Channels that work through search: mediation.md
+      - Google data: google-data.md
       - The knowledge graph: knowledge-graph.md
       - Checking the model: checking.md
       - Planning and forecasting: forecasting.md

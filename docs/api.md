@@ -4,6 +4,8 @@
 
 ::: papilon.GeoMMM
 
+::: papilon.MediatedMMM
+
 ::: papilon.Loop
 
 ::: papilon.MarketingGraph
@@ -11,6 +13,8 @@
 ::: papilon.discovery.discover_structure
 
 ::: papilon.io
+
+::: papilon.connectors
 
 ::: papilon.persist
 

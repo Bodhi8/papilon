@@ -298,6 +298,11 @@
    "audit": [
     "df"
    ],
+   "build_mediated_model": [
+    "df",
+    "date_col",
+    "kwargs"
+   ],
    "build_model": [
     "df",
     "date_col",
@@ -345,9 +350,18 @@
     "sd"
    ],
    "identification": [],
+   "mediated_kwargs": [
+    "df"
+   ],
    "mediates": [
     "source",
     "through"
+   ],
+   "mediator": [
+    "name",
+    "sources",
+    "column",
+    "confounds"
    ],
    "model_kwargs": [
     "df"
@@ -367,6 +381,30 @@
   },
   "params": [
    "outcome"
+  ]
+ },
+ "papilon.MediatedMMM": {
+  "methods": {
+   "effect_draws": [],
+   "effects": [],
+   "fit": [
+    "fit_kwargs"
+   ],
+   "get_roi": [],
+   "mediator_effect": [],
+   "summary": []
+  },
+  "params": [
+   "data",
+   "target",
+   "media",
+   "date_col",
+   "mediator",
+   "mediator_media",
+   "controls",
+   "mediator_controls",
+   "mediator_kwargs",
+   "kwargs"
   ]
  },
  "papilon.ai.SYSTEM_PROMPT": {
@@ -512,6 +550,113 @@
    "box"
   ]
  },
+ "papilon.connectors.ads_channels": {
+  "params": [
+   "long",
+   "channels",
+   "by",
+   "geo_col",
+   "include_volume",
+   "other"
+  ]
+ },
+ "papilon.connectors.brand_regex": {
+  "params": [
+   "terms"
+  ]
+ },
+ "papilon.connectors.ga4": {
+  "params": [
+   "property_id",
+   "start",
+   "end",
+   "metrics",
+   "by",
+   "credentials",
+   "client",
+   "weekly",
+   "week_ending",
+   "page_size"
+  ]
+ },
+ "papilon.connectors.ga4_export_sql": {
+  "params": [
+   "dataset",
+   "start",
+   "end",
+   "events",
+   "by",
+   "project"
+  ]
+ },
+ "papilon.connectors.google_ads": {
+  "params": [
+   "customer_id",
+   "start",
+   "end",
+   "channels",
+   "by",
+   "geo",
+   "include_volume",
+   "client",
+   "config_path",
+   "login_customer_id",
+   "weekly",
+   "week_ending"
+  ]
+ },
+ "papilon.connectors.google_ads_transfer_sql": {
+  "params": [
+   "dataset",
+   "customer_id",
+   "start",
+   "end",
+   "project"
+  ]
+ },
+ "papilon.connectors.join_weekly": {
+  "params": [
+   "frames",
+   "date_col",
+   "how"
+  ]
+ },
+ "papilon.connectors.search_console": {
+  "params": [
+   "site_url",
+   "start",
+   "end",
+   "brand_terms",
+   "country",
+   "search_type",
+   "data_state",
+   "credentials",
+   "service",
+   "weekly",
+   "week_ending",
+   "row_limit"
+  ]
+ },
+ "papilon.connectors.search_console_export_sql": {
+  "params": [
+   "dataset",
+   "brand_terms",
+   "start",
+   "end",
+   "project",
+   "country",
+   "search_type"
+  ]
+ },
+ "papilon.connectors.to_weekly": {
+  "params": [
+   "df",
+   "date_col",
+   "by",
+   "week_ending",
+   "complete"
+  ]
+ },
  "papilon.count_microstates": {
   "params": [
    "data"
@@ -616,6 +761,100 @@
    "win_c",
    "penalty",
    "model"
+  ]
+ },
+ "papilon.graph.MarketingGraph": {
+  "methods": {
+   "adjustment_set": [
+    "channel",
+    "max_size"
+   ],
+   "audit": [
+    "df"
+   ],
+   "build_mediated_model": [
+    "df",
+    "date_col",
+    "kwargs"
+   ],
+   "build_model": [
+    "df",
+    "date_col",
+    "kwargs"
+   ],
+   "carryover_candidates": [],
+   "channel": [
+    "name",
+    "stage",
+    "group",
+    "column"
+   ],
+   "check_against_data": [
+    "df",
+    "alpha",
+    "max_cond",
+    "propose_new"
+   ],
+   "confirm": [
+    "source",
+    "relation",
+    "target"
+   ],
+   "confounders": [
+    "channel"
+   ],
+   "describe": [],
+   "driver": [
+    "name",
+    "affects",
+    "column",
+    "modeled",
+    "kind"
+   ],
+   "edges": [],
+   "event": [
+    "name",
+    "affects",
+    "column"
+   ],
+   "experiment": [
+    "name",
+    "channel",
+    "roas",
+    "sd"
+   ],
+   "identification": [],
+   "mediated_kwargs": [
+    "df"
+   ],
+   "mediates": [
+    "source",
+    "through"
+   ],
+   "mediator": [
+    "name",
+    "sources",
+    "column",
+    "confounds"
+   ],
+   "model_kwargs": [
+    "df"
+   ],
+   "propose": [
+    "source",
+    "relation",
+    "target",
+    "by",
+    "note"
+   ],
+   "to_dict": [],
+   "to_jsonld": [],
+   "what_moves": [
+    "node"
+   ]
+  },
+  "params": [
+   "outcome"
   ]
  },
  "papilon.grid_search_optimize": {
@@ -728,6 +967,13 @@
  "papilon.make_synthetic_geo_mmm": {
   "params": [
    "n_geos",
+   "n_weeks",
+   "seed",
+   "l_max"
+  ]
+ },
+ "papilon.make_synthetic_mediated_mmm": {
+  "params": [
    "n_weeks",
    "seed",
    "l_max"
@@ -880,6 +1126,30 @@
    "reach_frequency",
    "lift_tests",
    "escalate"
+  ]
+ },
+ "papilon.mmm.MediatedMMM": {
+  "methods": {
+   "effect_draws": [],
+   "effects": [],
+   "fit": [
+    "fit_kwargs"
+   ],
+   "get_roi": [],
+   "mediator_effect": [],
+   "summary": []
+  },
+  "params": [
+   "data",
+   "target",
+   "media",
+   "date_col",
+   "mediator",
+   "mediator_media",
+   "controls",
+   "mediator_controls",
+   "mediator_kwargs",
+   "kwargs"
   ]
  },
  "papilon.mmm.delayed_adstock": {

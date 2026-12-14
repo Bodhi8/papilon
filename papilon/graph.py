@@ -30,10 +30,12 @@ then puts them to work:
 Node types: ``Outcome``, ``Channel``, ``Driver`` (seasonality, price, launches,
 competitor moves), ``Group`` and ``Experiment``. Relations: ``drives``
 (driver or channel -> outcome), ``sets_spend`` (driver -> channel: the brand
-spends more when this driver is high), ``mediates`` (channel -> channel: part of
-the first channel's effect arrives through the second), ``belongs_to`` and
-``measured_by``. A driver with both ``sets_spend`` and ``drives`` edges is a
-confounder of that channel.
+spends more when this driver is high), ``mediates`` (channel -> channel or
+mediator: part of the first channel's effect arrives through the second),
+``belongs_to`` and ``measured_by``. A driver with both ``sets_spend`` and
+``drives`` edges is a confounder of that channel. A mediator (a driver of kind
+``mediator``, such as branded search volume) can be both: a mediator for the
+channels that raise it and a confounder for the channels whose spend follows it.
 
 A graph makes assumptions explicit and checkable. It does not make them true.
 """
@@ -96,11 +98,33 @@ class MarketingGraph:
         return self.driver(name, affects, column=column, kind="event")
 
     def mediates(self, source: str, through: str) -> "MarketingGraph":
-        """Part of ``source``'s effect arrives through ``through`` (video lifting branded search)."""
-        for c in (source, through):
-            self._need(c, "Channel")
+        """Part of ``source``'s effect arrives through ``through``: another channel (video
+        lifting paid search) or a declared :meth:`mediator` (TV lifting branded search volume)."""
+        self._need(source, "Channel")
+        if not (self.g.nodes.get(through, {}).get("type") == "Channel" or self._is_mediator(through)):
+            raise ValueError(f"{through!r} is not a declared channel or mediator")
         self._edge(source, "mediates", through)
         return self
+
+    def mediator(self, name: str, sources: list[str], column: str | None = None,
+                 confounds: list[str] | None = None) -> "MarketingGraph":
+        """A variable that channels raise and that raises the outcome, such as branded search volume.
+
+        ``sources`` are the channels that drive it (TV, online video); ``confounds``
+        are channels whose spend follows it (paid search bidding on branded queries).
+        ``column`` is the data column that measures it. In a single model the column
+        becomes a control, which is right for the channels it confounds and removes
+        the part of each source's effect that runs through it; :meth:`audit` says so,
+        and :meth:`build_mediated_model` fits both paths.
+        """
+        self.driver(name, list(confounds or []) + [self.outcome], column=column, kind="mediator")
+        for c in sources:
+            self.mediates(c, name)
+        return self
+
+    def _is_mediator(self, name) -> bool:
+        d = self.g.nodes.get(name, {})
+        return d.get("type") == "Driver" and d.get("kind") == "mediator"
 
     def experiment(self, name: str, channel: str, roas: float, sd: float) -> "MarketingGraph":
         """A lift test or geo experiment: measured return on spend and its standard error."""
@@ -221,6 +245,31 @@ class MarketingGraph:
         kw = self.model_kwargs(df) | kwargs
         return MMM(df, date_col=date_col, **kw)
 
+    def mediated_kwargs(self, df: pd.DataFrame | None = None) -> dict:
+        """Settings for :class:`papilon.MediatedMMM` implied by the graph.
+
+        Needs exactly one mediator with a data column and at least one channel that
+        mediates through it. The mediator becomes the mediator model's target; the
+        other observed drivers of the outcome stay controls of the outcome model.
+        """
+        meds = [d for d in self._nodes("Driver") if self._is_mediator(d) and self.g.nodes[d]["column"]]
+        if len(meds) != 1:
+            raise ValueError(f"mediated_kwargs needs exactly one mediator with a column; found {len(meds)}")
+        med = meds[0]
+        sources = [self.g.nodes[c]["column"] for c in self._in(med, "mediates")]
+        if not sources:
+            raise ValueError(f"no confirmed channel mediates through {med!r}")
+        kw = self.model_kwargs(df)
+        col = self.g.nodes[med]["column"]
+        kw["controls"] = [c for c in kw["controls"] if c != col]
+        return kw | {"mediator": col, "mediator_media": sources}
+
+    def build_mediated_model(self, df: pd.DataFrame, date_col: str, **kwargs):
+        """A :class:`papilon.MediatedMMM` configured from the graph. ``kwargs`` override or add settings."""
+        from .mmm.mediated import MediatedMMM
+        kw = self.mediated_kwargs(df) | kwargs
+        return MediatedMMM(df, date_col=date_col, **kw)
+
     # -------------------------------------------------------------- auditing
     def audit(self, df: pd.DataFrame | None = None) -> pd.DataFrame:
         """What the declared structure means for trusting each estimate.
@@ -232,6 +281,12 @@ class MarketingGraph:
             identified from this data; the row says whether a lift test covers it.
         ``mediated``  part of a channel's effect arrives through another channel,
             so the model credits that part to the second channel.
+        ``blocked_mediator``  part of a channel's effect arrives through a mediator
+            that the single model holds fixed as a control, so that part is missing
+            from the channel's estimate. :meth:`build_mediated_model` fits it.
+        ``unmeasured_mediator``  part of a channel's effect arrives through a
+            mediator with no data. The channel's estimate includes that part, but it
+            cannot be separated or checked.
         ``missing_column``  a declared column is not in ``df``.
         ``weak_link``  (with ``df``) a declared, observed ``sets_spend`` or
             ``drives`` relation shows no linear association in the data.
@@ -251,9 +306,19 @@ class MarketingGraph:
                            f"{c}'s return is not identified from this data: run a lift test and add it "
                            f"with experiment(), or add a column for {d}."))
             for m in self._out(c, "mediates"):
-                add("medium", "mediated", c,
-                    f"part of {c}'s effect arrives through {m}; the model credits that part to {m}, "
-                    f"so {c} is understated and {m} overstated. Cutting {c} also lowers what {m} can earn.")
+                if self._is_mediator(m) and self.g.nodes[m]["column"]:
+                    add("medium", "blocked_mediator", c,
+                        f"part of {c}'s effect arrives through {m}, and {m} is a control in a single model, "
+                        f"which holds it at its observed level: {c}'s estimate leaves out that part and is "
+                        f"understated. Use build_mediated_model() for {c}'s total effect.")
+                elif self._is_mediator(m):
+                    add("info", "unmeasured_mediator", c,
+                        f"part of {c}'s effect arrives through {m}, which has no data. {c}'s estimate includes "
+                        f"that part but cannot separate it; add a column for {m} to measure both paths.")
+                else:
+                    add("medium", "mediated", c,
+                        f"part of {c}'s effect arrives through {m}; the model credits that part to {m}, "
+                        f"so {c} is understated and {m} overstated. Cutting {c} also lowers what {m} can earn.")
         for a, b, k, d in self.g.edges(keys=True, data=True):
             if d["status"] == "proposed":
                 add("info", "proposed", f"{a} -> {b}", f"{k} proposed by {d.get('by') or 'unknown'}: "
@@ -433,8 +498,10 @@ class MarketingGraph:
         for d in self._nodes("Driver"):
             n = self.g.nodes[d]
             state = f"column {n['column']}" if n["column"] else "modeled" if n["modeled"] else "no data"
-            lines.append(f"{'Event' if n['kind'] == 'event' else 'Driver'} {d} ({state}) affects "
-                         + ", ".join(self._out(d, "sets_spend") + self._out(d, "drives")) + ".")
+            label = {"event": "Event", "mediator": "Mediator"}.get(n["kind"], "Driver")
+            src = self._in(d, "mediates") if n["kind"] == "mediator" else []
+            lines.append(f"{label} {d} ({state})" + (f", raised by {', '.join(src)}," if src else "")
+                         + " affects " + ", ".join(self._out(d, "sets_spend") + self._out(d, "drives")) + ".")
         prop = self.edges().query("status == 'proposed'")
         for _, r in prop.iterrows():
             lines.append(f"PROPOSED, not confirmed: {r.source} {r.relation} {r.target}.")

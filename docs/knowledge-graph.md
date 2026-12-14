@@ -44,6 +44,8 @@ channel: it makes the channel look better or worse than it is.
 |---|---|---|
 | `unobserved_confounder` | A driver moves this channel's spend and sales together and has no data. The channel's return cannot be learned from this dataset. | Run a lift test and add it with `experiment()`, or add a column for the driver. Severity drops to low once a test covers the channel. |
 | `mediated` | Part of one channel's effect arrives through another, and the model credits that part to the second. | Read the first channel as understated. Cutting it also lowers what the second can earn. |
+| `blocked_mediator` | Part of a channel's effect arrives through a mediator (branded search volume) that a single model holds fixed as a control, so that part is missing. | Fit `build_mediated_model()` for the channel's total effect; see [Channels that work through search](mediation.md). |
+| `unmeasured_mediator` | Part of a channel's effect arrives through a mediator with no data. The estimate includes it but cannot separate it. | Add a column for the mediator, such as branded impressions from Search Console. |
 | `missing_column` | A declared column is not in the data. | Fix the name or add the data. |
 | `weak_link` | A declared relation shows no linear association in the data. | A screen only. Reconsider the edge, or keep it if you have other reasons. |
 | `proposed` | An edge awaiting your confirmation. | `confirm()` it or leave it; proposed edges are never used. |

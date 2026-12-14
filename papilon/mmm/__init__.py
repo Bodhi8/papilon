@@ -13,7 +13,8 @@
 #   limitations under the License.
 """Marketing mix modeling with Papilon's gated importance sampling."""
 
+from .mediated import MediatedMMM
 from .model import MMM, GateResult
 from .transforms import delayed_adstock, geometric_adstock, hill
 
-__all__ = ["MMM", "GateResult", "geometric_adstock", "delayed_adstock", "hill"]
+__all__ = ["MMM", "MediatedMMM", "GateResult", "geometric_adstock", "delayed_adstock", "hill"]

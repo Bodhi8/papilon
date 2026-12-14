@@ -3,7 +3,8 @@ import importlib
 import inspect
 
 MODULES = ["papilon", "papilon.mmm", "papilon.ai", "papilon.chat", "papilon.io", "papilon.discovery", "papilon.persist",
-           "papilon.report", "papilon.tracking", "papilon.loop", "papilon.planner", "papilon.experiment"]
+           "papilon.report", "papilon.tracking", "papilon.loop", "papilon.planner", "papilon.experiment",
+           "papilon.connectors", "papilon.graph"]
 
 
 def params(obj):

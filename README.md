@@ -45,13 +45,14 @@ pip install "papilon[mlflow,snowflake,mcp]"   # optional: tracking, warehouse, A
 | Inputs | paid media, reach and frequency, organic channels, controls with their own contributions |
 | Calibration | lift tests in the likelihood on the weeks they ran; return priors |
 | Regions | `GeoMMM`: shared curves, regional effects pooled toward a common effect, integrated exactly |
+| Mediation | `MediatedMMM`: TV's effect through branded search, estimated with both paths instead of lost to a control ([guide](docs/mediation.md)) |
 | Geo experiments | `GeoLiftTest`: holdout and heavy-up readouts with calibrated ranges, graded on a [placebo benchmark](benchmarks/PLACEBO_BENCHMARK.md) |
 | Inference | importance sampling with a quality gate, mixture proposals over all modes, tempered SMC fallback |
 | Checking | backtest, self-check on simulated copies of the brand, confounding stress test, open leaderboard |
 | Planning | downside-protected plans, plan stability and bagging, forward forecasts, paired scenarios, a no-code scenario planner |
 | Learning | `Loop`: refresh, score, recommend the most valuable test, explore between indistinguishable channels |
 | Structure | knowledge graph with audit, back-door identification, PC causal discovery against the data |
-| Production | data checks, SQL, Snowflake and BigQuery loaders, save and load without pickles, MLflow, drift monitoring, HTML reports, AI tools and an MCP server |
+| Production | data checks, Search Console, GA4 and Google Ads connectors ([guide](docs/google-data.md)), SQL, Snowflake and BigQuery loaders, save and load without pickles, MLflow, drift monitoring, HTML reports, AI tools and an MCP server |
 | Stability | semantic versioning, API snapshot test, deprecation policy, CI on Linux, Windows and macOS |
 
 ## Quickstart: a marketing mix model with a known truth
@@ -241,7 +242,8 @@ stress scenario, so the record shows whether Papilon is getting better.
   planned as an optional backend.
 - **In geo models:** time-varying effects, reach and frequency, organic channels, lift tests
   and forecasting. Fit a national model on summed data for those.
-- **Mediated effects** are declared in the knowledge graph and audited, not estimated.
+- **Mediated effects** are estimated for one mediator in national models (`MediatedMMM`). In
+  geo models they are declared in the knowledge graph and audited, not estimated.
 
 To grade any model, from any library, on the same simulated brands, wrap it as a function
 and use `pycausalsim.futures.leaderboard`.
@@ -344,7 +346,7 @@ These are planned and **not in the released package**:
 
 - An optional gradient-based (NUTS) sampler for very large models
 - Geo models with time-varying effects, lift tests and forecasting
-- Mediated effects estimated in the model, not only declared in the graph
+- Mediated effects in geo models, and more than one mediator
 - Published leaderboard entries for other open-source models on the same worlds
 
 ## License

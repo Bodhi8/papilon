@@ -44,6 +44,7 @@ mcp = ["mcp>=1.2"]
 mlflow = ["mlflow>=2.10"]
 snowflake = ["snowflake-connector-python[pandas]>=3.6"]
 bigquery = ["google-cloud-bigquery[pandas]>=3.17"]
+google = ["google-auth>=2.20", "google-api-python-client>=2.100", "google-analytics-data>=0.18", "google-ads>=25.0"]
 sql = ["sqlalchemy>=2.0"]
 all = ["mcp>=1.2", "mlflow>=2.10", "sqlalchemy>=2.0"]
 
