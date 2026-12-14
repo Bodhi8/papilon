@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.2.0 (2026-12-14)
 
 ### Added: geo experiment readouts
 - `GeoLiftTest(data, kpi, date_col, geo_col, treated, start, end)`: the lift in treated
