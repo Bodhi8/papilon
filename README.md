@@ -5,7 +5,7 @@
 # Papilon
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-1.1.0-blue.svg" alt="Version 1.1.0">
+  <img src="https://img.shields.io/badge/version-1.2.0-blue.svg" alt="Version 1.2.0">
   <img src="https://img.shields.io/badge/python-3.10+-green.svg" alt="Python 3.10+">
   <img src="https://img.shields.io/badge/license-Apache%202.0-lightgrey.svg" alt="Apache 2.0 license">
 </p>
@@ -45,6 +45,7 @@ pip install "papilon[mlflow,snowflake,mcp]"   # optional: tracking, warehouse, A
 | Inputs | paid media, reach and frequency, organic channels, controls with their own contributions |
 | Calibration | lift tests in the likelihood on the weeks they ran; return priors |
 | Regions | `GeoMMM`: shared curves, regional effects pooled toward a common effect, integrated exactly |
+| Geo experiments | `GeoLiftTest`: holdout and heavy-up readouts with calibrated ranges, graded on the [Gauntlet](benchmarks/GAUNTLET.md) placebo benchmark |
 | Inference | importance sampling with a quality gate, mixture proposals over all modes, tempered SMC fallback |
 | Checking | backtest, self-check on simulated copies of the brand, confounding stress test, open leaderboard |
 | Planning | downside-protected plans, plan stability and bagging, forward forecasts, paired scenarios, a no-code scenario planner |
@@ -356,7 +357,7 @@ If you use Papilon in research, please cite:
 
 ```
 Curry, B. (2026). Papilon: Bayesian marketing mix modeling with gated importance
-sampling (Version 1.1.0). https://github.com/Bodhi8/papilon
+sampling (Version 1.2.0). https://github.com/Bodhi8/papilon
 ```
 
 Built by [Brian Curry](https://vector1.ai) at Vector1, an agentic research lab with one human and many AI agents. Papilon, PyCausalSim and

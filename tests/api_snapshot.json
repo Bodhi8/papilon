@@ -1,4 +1,58 @@
 {
+ "papilon.GeoLiftResult": {
+  "methods": {
+   "as_lift_test": [
+    "channel",
+    "start",
+    "end",
+    "spend_change",
+    "factor"
+   ],
+   "summary": []
+  },
+  "params": [
+   "lift",
+   "lift_low",
+   "lift_high",
+   "incremental",
+   "incremental_se",
+   "observed",
+   "counterfactual",
+   "n_treated",
+   "n_control",
+   "periods",
+   "model",
+   "placebo_error_by_model",
+   "placebo_errors",
+   "series",
+   "weights"
+  ]
+ },
+ "papilon.GeoLiftTest": {
+  "methods": {
+   "fit": [],
+   "placebo_error": [
+    "n",
+    "share",
+    "seed"
+   ]
+  },
+  "params": [
+   "data",
+   "kpi",
+   "date_col",
+   "geo_col",
+   "treated",
+   "start",
+   "end",
+   "exclude",
+   "penalty",
+   "backtests",
+   "placebos",
+   "seed",
+   "model"
+  ]
+ },
  "papilon.GeoMMM": {
   "methods": {
    "backtest": [
@@ -499,6 +553,69 @@
  "papilon.energy_score": {
   "params": [
    "probabilities"
+  ]
+ },
+ "papilon.experiment.GeoLiftResult": {
+  "methods": {
+   "as_lift_test": [
+    "channel",
+    "start",
+    "end",
+    "spend_change",
+    "factor"
+   ],
+   "summary": []
+  },
+  "params": [
+   "lift",
+   "lift_low",
+   "lift_high",
+   "incremental",
+   "incremental_se",
+   "observed",
+   "counterfactual",
+   "n_treated",
+   "n_control",
+   "periods",
+   "model",
+   "placebo_error_by_model",
+   "placebo_errors",
+   "series",
+   "weights"
+  ]
+ },
+ "papilon.experiment.GeoLiftTest": {
+  "methods": {
+   "fit": [],
+   "placebo_error": [
+    "n",
+    "share",
+    "seed"
+   ]
+  },
+  "params": [
+   "data",
+   "kpi",
+   "date_col",
+   "geo_col",
+   "treated",
+   "start",
+   "end",
+   "exclude",
+   "penalty",
+   "backtests",
+   "placebos",
+   "seed",
+   "model"
+  ]
+ },
+ "papilon.experiment.counterfactual_total": {
+  "params": [
+   "pre_t",
+   "pre_c",
+   "win_c",
+   "penalty",
+   "model"
   ]
  },
  "papilon.grid_search_optimize": {

@@ -18,6 +18,7 @@ from .datasets import make_synthetic_geo_mmm, make_synthetic_mmm
 from .discovery import discover_structure
 from .energy import energy_score
 from .entropy import joint_entropy, shannon_entropy
+from .experiment import GeoLiftResult, GeoLiftTest
 from .graph import MarketingGraph
 from .loop import Loop
 from .mmm import MMM
@@ -28,11 +29,13 @@ from .relationships import analyze_relationships
 from .simulation import simulate_kde_scenarios
 from .states import count_microstates, macrostate_entropy
 
-__version__ = "1.1.0"
+__version__ = "1.2.0"
 
 __all__ = [
     "MMM",
     "GeoMMM",
+    "GeoLiftTest",
+    "GeoLiftResult",
     "Loop",
     "MarketingGraph",
     "make_synthetic_mmm",

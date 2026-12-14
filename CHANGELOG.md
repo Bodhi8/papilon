@@ -1,6 +1,17 @@
 # Changelog
 
-## Unreleased
+## 1.2.0 (2026-12-14)
+
+### Added: geo experiment readouts
+- `GeoLiftTest(data, kpi, date_col, geo_col, treated, start, end)`: the lift in treated
+  regions against a counterfactual from the control regions. Ridge on size-scaled control
+  regions, shrunk toward time-based regression, with the penalty set by control regions
+  per pre-period. The 90% range comes from placebo groups of control regions read out over
+  the test window. `placebo_error()` grades a design on the user's own pre-period data, and
+  `result.as_lift_test()` turns a readout into a lift test for `MMM`.
+- `benchmarks/gauntlet.py`: placebo benchmark after Haus's Gauntlet. Papilon, Meta GeoLift,
+  Google CausalImpact, Google Meridian GeoX and difference in differences, on 6,800 placebo
+  tests over 54 KPIs. Results in `benchmarks/GAUNTLET.md`.
 
 ### Added: a monthly benchmark
 - `benchmarks/monthly.py` and the `monthly benchmark` workflow: on the 2nd of each month,
