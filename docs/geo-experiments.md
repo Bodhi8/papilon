@@ -48,7 +48,7 @@ row = test.result.as_lift_test("paid_social", "2026-03-02", "2026-03-29",
 model = pp.MMM(national_df, "sales", media, "date", lift_tests=[row])
 ```
 
-**How it compares.** The [Gauntlet benchmark](../benchmarks/GAUNTLET.md) scores Papilon,
+**How it compares.** The [placebo benchmark](../benchmarks/PLACEBO_BENCHMARK.md) scores Papilon,
 Meta GeoLift, Google CausalImpact, Google Meridian GeoX and difference in differences on
 the same placebo tests.
 

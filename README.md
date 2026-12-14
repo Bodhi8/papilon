@@ -45,7 +45,7 @@ pip install "papilon[mlflow,snowflake,mcp]"   # optional: tracking, warehouse, A
 | Inputs | paid media, reach and frequency, organic channels, controls with their own contributions |
 | Calibration | lift tests in the likelihood on the weeks they ran; return priors |
 | Regions | `GeoMMM`: shared curves, regional effects pooled toward a common effect, integrated exactly |
-| Geo experiments | `GeoLiftTest`: holdout and heavy-up readouts with calibrated ranges, graded on the [Gauntlet](benchmarks/GAUNTLET.md) placebo benchmark |
+| Geo experiments | `GeoLiftTest`: holdout and heavy-up readouts with calibrated ranges, graded on a [placebo benchmark](benchmarks/PLACEBO_BENCHMARK.md) |
 | Inference | importance sampling with a quality gate, mixture proposals over all modes, tempered SMC fallback |
 | Checking | backtest, self-check on simulated copies of the brand, confounding stress test, open leaderboard |
 | Planning | downside-protected plans, plan stability and bagging, forward forecasts, paired scenarios, a no-code scenario planner |

@@ -11,22 +11,22 @@
 #   WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 #   See the License for the specific language governing permissions and
 #   limitations under the License.
-"""Placebo benchmark for geo experiment readouts, after Haus's "Gauntlet".
+"""Placebo benchmark for geo experiment readouts.
 
 Every placebo takes data from before any test, labels a random group of regions treated
 for the last few periods and asks each engine for the lift. The truth is zero, so every
 point of lift is error. The score per KPI is the root mean squared lift in percentage
-points (Haus calls it the Model Reliability Index); lower is better.
+points (the placebo error); lower is better.
 
 Engines: Papilon's GeoLiftTest, Meta GeoLift 2.7.5 (augsynth, its defaults), Google
 CausalImpact 1.4.1 (its defaults), Google Meridian GeoX 1.0.1 (its TBR point estimate)
 and textbook difference in differences.
 
-    python benchmarks/gauntlet.py fetch      # public panels into benchmarks/gauntlet_data
-    python benchmarks/gauntlet.py specs      # panels, placebo draws, dev/test split
-    python benchmarks/gauntlet.py python     # Papilon, GeoX, DiD
-    Rscript benchmarks/gauntlet_engines.R 1 N out.csv   # GeoLift, CausalImpact (rows 1..N)
-    python benchmarks/gauntlet.py score      # GAUNTLET.md and gauntlet_results.csv
+    python benchmarks/placebo_benchmark.py fetch      # public panels into benchmarks/placebo_benchmark_data
+    python benchmarks/placebo_benchmark.py specs      # panels, placebo draws, dev/test split
+    python benchmarks/placebo_benchmark.py python     # Papilon, GeoX, DiD
+    Rscript benchmarks/placebo_benchmark_engines.R 1 N out.csv   # GeoLift, CausalImpact (rows 1..N)
+    python benchmarks/placebo_benchmark.py score      # PLACEBO_BENCHMARK.md tables and placebo_benchmark_results.csv
 
 Papilon's estimator was designed on the dev KPIs only (35% of KPIs, drawn before it was
 written); the test KPIs were scored once, after its design was frozen.
@@ -44,7 +44,7 @@ import numpy as np
 import pandas as pd
 
 HERE = Path(__file__).resolve().parent
-DATA = Path(os.environ.get("GAUNTLET_DATA", HERE / "gauntlet_data"))
+DATA = Path(os.environ.get("PLACEBO_BENCHMARK_DATA", HERE / "placebo_benchmark_data"))
 WIN = {"D": 28, "W": 4, "Y": 3}        # test length: four weeks, or three years for annual data
 MINPRE = {"D": 56, "W": 26, "Y": 12}   # shortest pre-period before the window
 
@@ -258,7 +258,7 @@ def load_results():
 
 
 def summarize(df, engines=None):
-    """The Gauntlet's numbers for one set of placebos: average and median KPI error, head to head."""
+    """The benchmark's numbers for one set of placebos: average and median KPI error, head to head."""
     engines = engines or [e for e in ENGINES if e in df]
     k = df.groupby("kpi")[engines].agg(mri)
     rows = []
@@ -273,7 +273,7 @@ def summarize(df, engines=None):
 
 def score():
     df = load_results()
-    df.to_csv(HERE / "gauntlet_results.csv", index=False)
+    df.to_csv(HERE / "placebo_benchmark_results.csv", index=False)
     out = {}
     for name, sub in [("all", df), ("test", df[df.split == "test"]), ("public", df[df.source == "public"]),
                       ("simulated", df[df.source == "simulated"])]:

@@ -1,16 +1,13 @@
-# The Gauntlet: geo experiment readouts on placebo tests
+# Geo experiment readouts on placebo tests
 
-Haus published a placebo benchmark of geo experiment engines, ["We wish open source was good
-enough"](https://www.haus.io/blog/we-wish-open-source-was-good-enough), on 96 of its own
-customers' experiments. Those data are private, so this is the same test on public geo panels
-and simulated ones, with every engine run on exactly the same placebos.
+A placebo benchmark of open-source geo experiment engines on public geo panels and simulated
+ones, with every engine run on exactly the same placebos.
 
 **The test.** Take data from before any experiment, label a random 10% to 40% of regions
 treated for the last four weeks (three years for annual data) and ask each engine for the lift.
 Nothing happened, so every point of lift is error. Each KPI gets 200 placebos (public panels)
 or 100 (simulated), each with its own regions and window. The score per KPI is the root mean
-squared placebo lift in percentage points, which Haus calls the Model Reliability Index. Lower
-is better.
+squared placebo lift in percentage points: its placebo error. Lower is better.
 
 **Engines**, each at its own package defaults:
 
@@ -41,7 +38,7 @@ control doing well there, which led to the model choice in the released version.
 was checked on the development set only, but its idea came from held-out results, so both are
 reported.
 
-![Placebo error per KPI by engine](gauntlet.png)
+![Placebo error per KPI by engine](placebo_benchmark.png)
 
 *a: each engine's placebo error on a KPI divided by the lowest of the five on that KPI; bar,
 median over KPIs. b: Papilon against GeoLift per KPI; below the dashed line Papilon's error is
@@ -111,28 +108,24 @@ lower. Papilon is 10.9% (90% range 5.4 to 18.8) lower than CausalImpact.
 Papilon's 90% range held zero in 88.8% of development placebos and
 89.7% of held-out ones.
 
-## Next to Haus's numbers
+## How close the engines are
 
-Haus reports average placebo errors of 4.79 (Haus), 6.15 (GeoLift), 6.40 (Meridian GeoX),
-6.51 (CausalImpact) and 14.84 (difference in differences) on its customers' data. Its numbers
-and these come from different data and cannot be compared one for one. Here the open-source
-engines are closer to each other and to the best engine than in Haus's results: GeoLift and
-CausalImpact are within about 10% of Papilon on average, and GeoLift ties it on public panels.
-Haus's 22% to 26% gap over open source is not something these data can confirm or refute.
+On these data the open-source engines sit close to each other and to the best engine: GeoLift
+and CausalImpact are within about 10% of Papilon on average, and GeoLift ties it on public
+panels.
 
 ## What this does not test
 
 Effect recovery on true non-zero lifts (the placebo score measures noise and bias at zero),
-multi-cell tests, covariates, region selection and power planning. Haus also benchmarks
-causal MMM and attribution, which this does not.
+multi-cell tests, covariates, region selection and power planning.
 
 ## Rerun
 
 ```
-python benchmarks/gauntlet.py fetch && python benchmarks/gauntlet.py specs
-python benchmarks/gauntlet.py python
-Rscript benchmarks/gauntlet_engines.R 1 6800 r_results.csv
-python benchmarks/gauntlet.py score
+python benchmarks/placebo_benchmark.py fetch && python benchmarks/placebo_benchmark.py specs
+python benchmarks/placebo_benchmark.py python
+Rscript benchmarks/placebo_benchmark_engines.R 1 6800 r_results.csv
+python benchmarks/placebo_benchmark.py score
 ```
 
-`score` writes every placebo's readout from every engine to `benchmarks/gauntlet_results.csv`.
+`score` writes every placebo's readout from every engine to `benchmarks/placebo_benchmark_results.csv`.
