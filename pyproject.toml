@@ -48,7 +48,8 @@ sql = ["sqlalchemy>=2.0"]
 all = ["mcp>=1.2", "mlflow>=2.10", "sqlalchemy>=2.0"]
 
 [project.urls]
-Homepage = "https://vector1.ai"
+Homepage = "https://papilon-mmm.com"
+Documentation = "https://papilon-mmm.com/quickstart/"
 Repository = "https://github.com/Bodhi8/papilon"
 Issues = "https://github.com/Bodhi8/papilon/issues"
 Changelog = "https://github.com/Bodhi8/papilon/blob/main/CHANGELOG.md"

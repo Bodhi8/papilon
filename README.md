@@ -28,7 +28,9 @@ quarter against known truth. Around the model: data checks, warehouse loaders, s
 models that open without Papilon, MLflow logging, drift monitoring, HTML reports, CI on
 three operating systems and a stable API.
 
-Documentation: [guides and API reference](docs/index.md).
+Website and documentation: [papilon-mmm.com](https://papilon-mmm.com), with the
+[quickstart](https://papilon-mmm.com/quickstart/), [API reference](https://papilon-mmm.com/api/)
+and [benchmarks](https://papilon-mmm.com/benchmarks/). The same guides are in [docs](docs/index.md).
 
 ## Install
 
