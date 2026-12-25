@@ -1,7 +1,7 @@
 name: docs
 
-# Builds the documentation site on every pull request and publishes it to GitHub
-# Pages from main. One-time setup: Settings, Pages, Source: "GitHub Actions".
+# Checks that the documentation builds, on every pull request and on main.
+# The published documentation is at https://papilon-mmm.com.
 
 on:
   push:
@@ -22,20 +22,3 @@ jobs:
           python-version: "3.12"
       - run: pip install -e . "mkdocs-material>=9.5" "mkdocstrings[python]>=0.25"
       - run: mkdocs build
-      - uses: actions/upload-pages-artifact@v3
-        with:
-          path: site
-
-  deploy:
-    if: github.event_name == 'push'
-    needs: build
-    runs-on: ubuntu-latest
-    permissions:
-      pages: write
-      id-token: write
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    steps:
-      - id: deployment
-        uses: actions/deploy-pages@v4
