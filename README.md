@@ -5,7 +5,7 @@
 # Papilon
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-1.2.0-blue.svg" alt="Version 1.2.0">
+  <img src="https://img.shields.io/badge/version-1.3.0-blue.svg" alt="Version 1.3.0">
   <img src="https://img.shields.io/badge/python-3.10+-green.svg" alt="Python 3.10+">
   <img src="https://img.shields.io/badge/license-Apache%202.0-lightgrey.svg" alt="Apache 2.0 license">
 </p>
@@ -39,19 +39,21 @@ pip install papilon                        # core
 pip install "papilon[mlflow,snowflake,mcp]"   # optional: tracking, warehouse, AI assistants
 ```
 
-## What 1.0 covers
+## What Papilon covers
 
 | Area | Capability |
 |---|---|
-| Model forms | geometric, delayed and Weibull carryover; Hill, S-curve and logistic saturation; time-varying effects; baseline drift; chosen per channel by Bayes factor |
-| Inputs | paid media, reach and frequency, organic channels, controls with their own contributions |
+| Model forms | geometric, delayed, Weibull and binomial carryover; Hill, S-curve, logistic, tanh, log, root and linear response; effects that add or multiply; time-varying effects and changepoints; baseline drift; chosen per channel by Bayes factor |
+| Inputs | paid media, reach and frequency, organic channels, controls, holidays and events with their own contributions; `check_data` before fitting |
 | Calibration | lift tests in the likelihood on the weeks they ran; return priors |
-| Regions | `GeoMMM`: shared curves, regional effects pooled toward a common effect, integrated exactly |
-| Geo experiments | `GeoLiftTest`: holdout and heavy-up readouts with calibrated ranges, graded on a [placebo benchmark](benchmarks/PLACEBO_BENCHMARK.md) |
+| Regions | `GeoMMM`: shared curves, regional effects pooled toward a common effect, integrated exactly; the same inputs, lift tests, forecasts and checks as `MMM`; budgets by region |
+| Geo experiments | `GeoLiftTest`: holdout and heavy-up readouts with calibrated ranges, graded on a [placebo benchmark](benchmarks/PLACEBO_BENCHMARK.md); `design_geo_test` picks regions and the smallest lift a test can detect |
 | Inference | importance sampling with a quality gate, mixture proposals over all modes, tempered SMC fallback |
-| Checking | backtest, self-check on simulated copies of the brand, confounding stress test, open leaderboard |
-| Planning | downside-protected plans, plan stability and bagging, forward forecasts, paired scenarios, a no-code scenario planner |
+| Funnel and campaigns | `FunnelMMM`: direct and indirect returns through branded search, visits or awareness; `split_channel` for campaigns inside a channel |
+| Checking | backtest, rolling cross-validation, one-call model review, prior sensitivity, self-check on simulated copies of the brand, confounding stress test, open leaderboard |
+| Planning | downside-protected plans, plan stability and bagging, forward forecasts, paired scenarios, target return, flighting, media price changes, group limits, budgets across brands, a no-code scenario planner |
 | Learning | `Loop`: refresh, score, recommend the most valuable test, explore between indistinguishable channels |
+| Customers and products | lifetime value (BG/NBD, Pareto/NBD, Gamma-Gamma, subscriptions), RFM, choice models (logit, nested, mixed), best-worst scaling, new product adoption |
 | Structure | knowledge graph with audit, back-door identification, PC causal discovery against the data |
 | Production | data checks, SQL, Snowflake and BigQuery loaders, save and load without pickles, MLflow, drift monitoring, HTML reports, AI tools and an MCP server |
 | Stability | semantic versioning, API snapshot test, deprecation policy, CI on Linux, Windows and macOS |
@@ -228,7 +230,8 @@ nothing leaves your machine.
 described in [RFC 002](docs/design/002-checkable-mmm.md).
 
 Guides: [quickstart](docs/quickstart.md), [the knowledge graph](docs/knowledge-graph.md),
-[checking the model](docs/checking.md), [AI assistants](docs/ai-assistants.md) and the
+[checking the model](docs/checking.md), [funnels and campaigns](docs/funnel.md),
+[customers, choices and new products](docs/customers.md), [AI assistants](docs/ai-assistants.md) and the
 [marketing vocabulary](docs/vocabulary/README.md). The
 [open leaderboard](benchmarks/LEADERBOARD.md) scores models on simulated brands with
 known returns, and [anyone can enter one](benchmarks/SUBMITTING.md). The
@@ -241,9 +244,13 @@ stress scenario, so the record shows whether Papilon is getting better.
   are integrated out exactly), which covers dozens of regions. A gradient-based sampler for
   hundreds of free parameters, such as regional curve shapes or product hierarchies, is
   planned as an optional backend.
-- **In geo models:** time-varying effects, reach and frequency, organic channels, lift tests
-  and forecasting. Fit a national model on summed data for those.
-- **Mediated effects** are declared in the knowledge graph and audited, not estimated.
+- **Free-form priors and likelihoods.** Priors are set on returns, carryover and saturation;
+  arbitrary prior families and outcome distributions are not supported.
+- **Regional models** use effects that add, share curve shapes across regions, and have no
+  second level of grouping.
+- **Funnel models** cover unpaid steps with a linear effect on the outcome. A paid step, such as
+  search spend that follows television, is not modeled as a step.
+- **Price endogeneity in choice models** (instruments, aggregate-share demand estimation) is not covered.
 
 To grade any model, from any library, on the same simulated brands, wrap it as a function
 and use `pycausalsim.futures.leaderboard`.
@@ -345,8 +352,6 @@ pytest                   # includes the full Bayes-factor recovery test, a few m
 These are planned and **not in the released package**:
 
 - An optional gradient-based (NUTS) sampler for very large models
-- Geo models with time-varying effects, lift tests and forecasting
-- Mediated effects estimated in the model, not only declared in the graph
 - Published leaderboard entries for other open-source models on the same worlds
 
 ## License
@@ -359,7 +364,7 @@ If you use Papilon in research, please cite:
 
 ```
 Curry, B. (2026). Papilon: Bayesian marketing mix modeling with gated importance
-sampling (Version 1.2.0). https://github.com/Bodhi8/papilon
+sampling (Version 1.3.0). https://github.com/Bodhi8/papilon
 ```
 
 Built by [Brian Curry](https://vector1.ai) at Vector1, an agentic research lab with one human and many AI agents. Papilon, PyCausalSim and

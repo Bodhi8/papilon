@@ -52,5 +52,18 @@ model = pp.MMM(national_df, "sales", media, "date", lift_tests=[row])
 Meta GeoLift, Google CausalImpact, Google Meridian GeoX and difference in differences on
 the same placebo tests.
 
-**Not yet:** multi-cell tests, covariates and choosing which regions to treat. Pick the
-treated regions at random, or stratified by size, so the control group looks like them.
+**Choosing the regions.** `design_geo_test` tries groups of regions on past windows where
+nothing happened and keeps the group with the smallest error for each size of test:
+
+```python
+plan = pp.design_geo_test(df, "sales", "date", "region", periods=6, shares=(0.1, 0.2, 0.3))
+plan[["share", "regions", "error_pct", "detectable_lift_pct", "detectable_total"]]
+```
+
+`detectable_lift_pct` is the lift the test would separate from zero four times in five. If the
+channel cannot plausibly move sales that much in those regions, lengthen the test, treat
+more of the country or change spend by more. Groups are chosen on half of the past windows
+and scored on the other half. On 30 simulated markets of 30 regions, lifts of the stated size were detected
+in 25.
+
+**Not yet:** multi-cell tests and covariates.

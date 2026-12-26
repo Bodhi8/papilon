@@ -21,9 +21,34 @@ with a spread the data estimates: regions with little information borrow from th
 Given the shapes, the model is linear in each region's baseline and effects, so those
 are integrated out exactly. Sampling runs only over the shared shapes, the pooled
 effects and their spreads, about four parameters per channel whatever the number of
-regions. Eight regions and three channels fit in under half a minute.
+regions. Eight regions and three channels fit in a second or two.
 
-**Not yet in geo models:** time-varying effects, reach and frequency, organic channels,
-lift tests, forecasting and the self-check. Fit a national `MMM` on summed data for
-those. Regional effects are not constrained to be positive; `pooling()` reports the share
-of draws where one is negative.
+A model with most of the features below switched on takes about 15 seconds.
+
+**What it accepts.** Everything a national `MMM` does, apart from `link="log"`: organic
+channels, reach and frequency, time-varying effects, changepoints, events, baseline drift,
+saturation priors and return priors. Each region gets its own baseline and event effects.
+
+**Lift tests in the regions where they ran.** Name the treated regions; the change in
+spend and the lift are totals over them.
+
+```python
+model = pp.GeoMMM(df, "sales", media, "date", "region", lift_tests=[
+    {"channel": "video", "start": "2026-03-02", "end": "2026-03-29", "geos": ["denver", "omaha"],
+     "factor": 0, "lift": -5200, "se": 900}])
+```
+
+The test moves those regions' effects directly and the others through the pooled effect.
+`GeoLiftResult.as_lift_test(..., geos=[...])` writes the row for you.
+
+**Planning by region.**
+
+```python
+model.optimize_regions(total)                        # one budget across every region and channel
+model.forecast(model.future_frame(13), by_geo=True)  # per region; the default is the total
+model.backtest(13).attrs["summary"]["mape_by_region"]
+model.decompose(by_geo=True)
+```
+
+Regional effects are not constrained to be positive; `pooling()` reports the share of
+draws where one is negative.

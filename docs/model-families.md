@@ -10,10 +10,18 @@ likelihood.
 | Carryover | `geometric` (default) | retention | the effect peaks in the period of spend |
 | | `delayed` | retention, peak lag | the effect peaks some periods later (video, brand) |
 | | `weibull` | shape, scale | the lag shape is unknown; covers both of the above and long tails |
+| | `weibull_cdf` | shape, scale | the effect never rises after the first period but its decay speeds up or slows down |
+| | `binomial` | retention | the effect dies out completely by the last lag |
+| | `none` | none | the effect ends in the period of spend |
 | Saturation | `hill` (default) | half-saturation | returns diminish from the first dollar |
 | | `s_curve` | half-saturation, shape | a channel needs a threshold of spend before it works |
 | | `logistic` | scale | returns flatten more sharply than the Hill curve |
+| | `tanh` | scale | returns flatten sharply and stop at a ceiling |
+| | `log` | scale | returns keep rising slowly, with no ceiling |
+| | `root` | power | a constant percentage gain for each percentage of spend |
+| | `none` | none | spend stays in a narrow range where the response is a straight line |
 | Change over time | `time_varying` | 2 slow terms | creative wears out, platforms change |
+| | `changepoints` | one step per date | the effect changed on a known date: a new agency, a relaunch |
 
 ```python
 model = pp.MMM(df, "sales", media, "date", controls=controls,
@@ -50,3 +58,25 @@ and budget plans.
 
 **Controls** (price, promotions, distribution) are linear terms whose contributions
 `decompose()` reports separately.
+
+**Changepoints.** `changepoints={"tv": ["2026-03-02"]}` lets a channel's effect step up or down
+on dates you name. `compare_models` can weigh a step against a slow drift or no change.
+Plans and forecasts use the effect after the last step.
+
+**Effects that multiply.** `link="log"` models the logarithm of the outcome: media lifts sales
+by a percentage of whatever demand there is, so a campaign in peak season is worth more.
+A channel's contribution is then what sales would lose without it, and contributions do not
+add up to the total, because channels build on each other. The scenario planner and
+`posterior_curves` need effects that add.
+
+**Order.** `saturate_first=["tv"]` applies saturation to each period's spend before carryover,
+for channels bought in bursts where each burst saturates on its own.
+
+**Holidays and events.** `events=papilon.holidays(start, end, names=["black_friday"], before=1)`
+adds a separate effect for each named event and reports it in `decompose()`. The United States
+retail calendar is built in; other countries use the optional `holidays` package. Any
+`{"name": [dates]}` works. Each event, and each period before or after it, costs a parameter.
+
+**Saturation priors.** `saturation_prior={"tv": (1.5, 0.3)}` says half-saturation sits near 1.5
+times average spend, give or take 30%. Use it when a platform study or an earlier model
+knows the curve better than this data does.

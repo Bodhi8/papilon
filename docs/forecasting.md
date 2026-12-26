@@ -28,3 +28,21 @@ model.scenarios({"current": model.future_frame(13),
 
 `scenarios` evaluates every plan on the same posterior draws, so `prob_beats_first` is
 the probability the plan beats the first one, not two separate guesses.
+
+**A target instead of a budget.**
+
+```python
+model.optimize_to_target(target_roi=1.5)            # the most you can spend and still average 1.5
+model.optimize_to_target(target_marginal_roi=1.0)   # spend until the next dollar returns 1.0
+```
+
+**Limits, prices and caution.** `optimize_budget` takes `groups` (limits on several channels
+together), `prices` (expected media price against history), `price_growth` (how fast a price climbs as
+spend grows) and `objective="cvar"` (the average of the worst outcomes), or a function of your own.
+
+**Flighting.** `compare_flighting("tv", spend)` sets the same money always on, in bursts or front-loaded and
+returns what each schedule brings in.
+
+**Several brands or markets.** `optimize_portfolio({"brand a": model_a, "brand b": model_b}, total,
+margins={"brand a": 0.3, "brand b": 0.5})` splits one budget across the channels of several
+fitted models, in profit rather than sales. The models are treated as independent.
