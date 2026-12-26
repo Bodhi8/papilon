@@ -56,3 +56,21 @@ After a test, add the result and refit:
 ```python
 model = pp.MMM(df, "sales", media, "date", roi_priors={"paid_search": (1.2, 0.25)})
 ```
+
+## Before fitting
+
+`pp.check_data(df, "sales", media, "date", controls=controls)` lists what tends to spoil a model: gaps and
+duplicates, channels that move together, spend that barely changes, too few rows for the
+parameters, and odd periods. Each row says "ok", "look" or "fix".
+
+## A review in one call
+
+`model.review()` runs the checks that need no refitting and says "pass", "look" or "fix" for each: sampling, fit,
+leftover pattern in the residuals, a negative baseline, overlapping spend, whether the data
+taught the model anything about each channel, and which channels it cannot rank.
+
+- `prior_posterior()` shows each return before and after seeing the data.
+- `prior_sensitivity()` shows how far returns move if the prior were wider or narrower, without refitting.
+- `cross_validate(folds=4)` refits on growing windows and scores each forecast, with the returns each window would have reported.
+- `compare_baselines()` weighs several amounts of baseline drift against each other.
+- `roi_over_time()` and `get_cost_per_outcome()` report returns by period and cost per sale or sign-up.

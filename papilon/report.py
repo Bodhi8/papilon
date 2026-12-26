@@ -62,7 +62,7 @@ def plot_decomposition(model):
     """Outcome split into baseline, controls and channels over time (stacked)."""
     plt = _plt()
     d = model.decompose()
-    parts = ["baseline"] + model.controls + model.channels
+    parts = ["baseline"] + [c for c in d.columns if c in model.controls or c in getattr(model, "_events", {})] + model.channels
     fig, ax = plt.subplots(figsize=(9, 3.6))
     cmap = plt.get_cmap("Purples")
     ax.stackplot(d[model.date_col], *[d[p].clip(lower=0) for p in parts], labels=parts,
@@ -99,13 +99,7 @@ def plot_response_curves(model, max_mult: float = 2.5):
     for ax, c in zip(axes.flat, model.media):
         avg = float(model.spend_raw[:, model.media.index(c)].mean())
         lv = np.linspace(0, max_mult * avg, 40)
-        rc = model.response_curve(c, lv) if type(model).__name__ == "MMM" else None
-        if rc is None:
-            j = model.media.index(c)
-            xs = np.zeros((len(lv), len(model.media)))
-            vals = np.stack([model._curve(np.eye(len(model.media))[j] * v / model.spend_scale[j])[:, j] for v in lv], 1)
-            rc = pd.DataFrame({"spend": lv, "contribution_mean": vals.mean(0),
-                               "contribution_p05": np.quantile(vals, 0.05, 0), "contribution_p95": np.quantile(vals, 0.95, 0)})
+        rc = model.response_curve(c, lv)
         ax.fill_between(rc.spend, rc.contribution_p05, rc.contribution_p95, color=SOFT, alpha=0.6, lw=0)
         ax.plot(rc.spend, rc.contribution_mean, color=ACCENT)
         ax.axvline(avg, color=MUTED, lw=0.8, ls="--")
@@ -181,7 +175,7 @@ def report(model, path, plan: pd.DataFrame | None = None, graph=None, title: str
         sections.append(_table(fam, 3))
     if b["caveats"]:
         sections.append("<h2>Cautions</h2><ul>" + "".join(f"<li>{html.escape(c)}</li>" for c in b["caveats"]) + "</ul>")
-    if not is_geo:
+    if not is_geo or "geo_coef" in model._draws:
         sections.append("<h2>Fit</h2>" + _img(plot_fit(model)))
         sections.append("<h2>Decomposition</h2>" + _img(plot_decomposition(model)))
     sections.append("<h2>Returns</h2>" + _img(plot_roas(model)) + _table(model.get_roi()))

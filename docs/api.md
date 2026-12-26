@@ -21,3 +21,17 @@
 ::: papilon.planner
 
 ::: papilon.ai
+
+::: papilon.funnel
+
+::: papilon.portfolio
+
+::: papilon.calendar
+
+::: papilon.data_checks
+
+::: papilon.customers
+
+::: papilon.choice
+
+::: papilon.experiment

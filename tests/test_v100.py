@@ -234,9 +234,9 @@ def test_geo_model_pools_and_recovers():
     plan = m.optimize_budget(float(m.spend_raw.mean(0).sum()))
     assert abs(plan.optimal_spend.sum() - m.spend_raw.mean(0).sum()) < 1e-3
     with pytest.raises(NotImplementedError):
-        m.backtest()
+        m.posterior_curves()
     with pytest.raises(ValueError):
-        pp.GeoMMM(df, "sales", ["search"], "date", "region", time_varying=["search"])
+        pp.GeoMMM(df, "sales", ["search"], "date", "region", link="log")
 
 
 def test_learning_loop_cycles_and_recommends(data):

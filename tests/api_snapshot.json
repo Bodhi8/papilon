@@ -1,4 +1,120 @@
 {
+ "papilon.BGNBD": {
+  "methods": {
+   "draws": [
+    "n",
+    "seed"
+   ],
+   "expected_purchases": [
+    "rfm",
+    "periods",
+    "params"
+   ],
+   "fit": [
+    "rfm"
+   ],
+   "probability_alive": [
+    "rfm",
+    "params"
+   ],
+   "summary": [],
+   "total_purchases": [
+    "rfm",
+    "periods",
+    "n"
+   ]
+  },
+  "params": []
+ },
+ "papilon.BassDiffusion": {
+  "methods": {
+   "draws": [
+    "n",
+    "seed"
+   ],
+   "fit": [
+    "sales",
+    "market_prior"
+   ],
+   "forecast": [
+    "periods",
+    "seed"
+   ],
+   "summary": []
+  },
+  "params": []
+ },
+ "papilon.ChoiceModel": {
+  "methods": {
+   "draws": [
+    "n",
+    "seed"
+   ],
+   "elasticities": [
+    "feature",
+    "step"
+   ],
+   "fit": [],
+   "shares": [
+    "data",
+    "n"
+   ],
+   "summary": [],
+   "willingness_to_pay": [
+    "price"
+   ]
+  },
+  "params": [
+   "data",
+   "choice_col",
+   "alternative_col",
+   "chosen_col",
+   "features",
+   "nests",
+   "random",
+   "person_col",
+   "intercepts",
+   "simulations",
+   "seed"
+  ]
+ },
+ "papilon.FunnelMMM": {
+  "methods": {
+   "fit": [
+    "kwargs"
+   ],
+   "get_roi": [],
+   "paths": [],
+   "step_values": []
+  },
+  "params": [
+   "data",
+   "target",
+   "media",
+   "date_col",
+   "through",
+   "controls",
+   "step_controls",
+   "model_kwargs"
+  ]
+ },
+ "papilon.GammaGamma": {
+  "methods": {
+   "draws": [
+    "n",
+    "seed"
+   ],
+   "expected_value": [
+    "rfm",
+    "params"
+   ],
+   "fit": [
+    "rfm"
+   ],
+   "summary": []
+  },
+  "params": []
+ },
  "papilon.GeoLiftResult": {
   "methods": {
    "as_lift_test": [
@@ -6,7 +122,8 @@
     "start",
     "end",
     "spend_change",
-    "factor"
+    "factor",
+    "geos"
    ],
    "summary": []
   },
@@ -56,51 +173,165 @@
  "papilon.GeoMMM": {
   "methods": {
    "backtest": [
-    "a",
-    "k"
+    "holdout",
+    "n_starts"
+   ],
+   "compare_baselines": [
+    "drift",
+    "n_starts"
+   ],
+   "compare_carryover": [
+    "candidates",
+    "n_draws",
+    "n_starts",
+    "accept",
+    "refine",
+    "max_refine"
+   ],
+   "compare_flighting": [
+    "channel",
+    "spend",
+    "periods",
+    "patterns"
+   ],
+   "compare_models": [
+    "candidates",
+    "n_draws",
+    "n_starts",
+    "accept",
+    "refine",
+    "max_refine"
    ],
    "contributions": [],
-   "decompose": [
-    "a",
-    "k"
+   "cross_validate": [
+    "folds",
+    "horizon",
+    "n_starts"
    ],
+   "decompose": [
+    "by_geo"
+   ],
+   "evaluate_plan": [
+    "spend",
+    "against",
+    "prices",
+    "price_growth"
+   ],
+   "fit": [
+    "n_draws",
+    "n_starts",
+    "accept",
+    "refine",
+    "max_refine"
+   ],
+   "fit_metrics": [],
    "forecast": [
-    "a",
-    "k"
+    "future",
+    "by_geo"
+   ],
+   "from_config": [
+    "config",
+    "data"
    ],
    "future_frame": [
-    "a",
-    "k"
+    "periods",
+    "spend",
+    "controls",
+    "start"
    ],
+   "get_cost_per_outcome": [],
    "get_roi": [
     "by_geo"
    ],
+   "indistinguishable_channels": [
+    "spend",
+    "band"
+   ],
+   "load": [
+    "path"
+   ],
    "monitor": [
-    "a",
-    "k"
+    "new_data",
+    "coverage_alert",
+    "z_alert"
+   ],
+   "optimize_budget": [
+    "total",
+    "bounds",
+    "max_change",
+    "objective",
+    "quantile",
+    "support",
+    "support_quantile",
+    "bagging",
+    "groups",
+    "prices",
+    "price_growth"
+   ],
+   "optimize_regions": [
+    "total",
+    "max_change",
+    "prices",
+    "points"
+   ],
+   "optimize_to_target": [
+    "target_roi",
+    "target_marginal_roi",
+    "bounds",
+    "max_change",
+    "groups",
+    "prices",
+    "price_growth"
    ],
    "parameters": [],
+   "plan_stability": [
+    "total",
+    "n_splits",
+    "seed",
+    "plan_kwargs"
+   ],
    "pooling": [],
    "posterior_curves": [
     "a",
     "k"
    ],
-   "response_curve": [
-    "a",
-    "k"
+   "prior_posterior": [
+    "n"
    ],
+   "prior_roas": [
+    "n",
+    "seed"
+   ],
+   "prior_sensitivity": [
+    "factor"
+   ],
+   "response_curve": [
+    "channel",
+    "spend_levels"
+   ],
+   "review": [],
    "roas_draws": [],
+   "roi_over_time": [
+    "freq"
+   ],
+   "save": [
+    "path"
+   ],
    "scenarios": [
-    "a",
-    "k"
+    "plans"
    ],
    "self_check": [
-    "a",
-    "k"
+    "n_worlds",
+    "confounded",
+    "n_starts",
+    "seed"
    ],
    "value_of_lift_test": [
-    "a",
-    "k"
+    "sd",
+    "total",
+    "n_sim",
+    "seed",
+    "plan_kwargs"
    ]
   },
   "params": [
@@ -122,7 +353,18 @@
    "alpha_prior",
    "roas_prior_scale",
    "escalate",
-   "unused"
+   "organic",
+   "reach_frequency",
+   "lift_tests",
+   "roi_priors",
+   "time_varying",
+   "tv_basis",
+   "changepoints",
+   "baseline_drift",
+   "events",
+   "saturation_prior",
+   "saturate_first",
+   "link"
   ]
  },
  "papilon.Loop": {
@@ -171,6 +413,10 @@
     "holdout",
     "n_starts"
    ],
+   "compare_baselines": [
+    "drift",
+    "n_starts"
+   ],
    "compare_carryover": [
     "candidates",
     "n_draws",
@@ -178,6 +424,12 @@
     "accept",
     "refine",
     "max_refine"
+   ],
+   "compare_flighting": [
+    "channel",
+    "spend",
+    "periods",
+    "patterns"
    ],
    "compare_models": [
     "candidates",
@@ -188,10 +440,17 @@
     "max_refine"
    ],
    "contributions": [],
+   "cross_validate": [
+    "folds",
+    "horizon",
+    "n_starts"
+   ],
    "decompose": [],
    "evaluate_plan": [
     "spend",
-    "against"
+    "against",
+    "prices",
+    "price_growth"
    ],
    "fit": [
     "n_draws",
@@ -200,8 +459,13 @@
     "refine",
     "max_refine"
    ],
+   "fit_metrics": [],
    "forecast": [
     "future"
+   ],
+   "from_config": [
+    "config",
+    "data"
    ],
    "future_frame": [
     "periods",
@@ -209,10 +473,14 @@
     "controls",
     "start"
    ],
+   "get_cost_per_outcome": [],
    "get_roi": [],
    "indistinguishable_channels": [
     "spend",
     "band"
+   ],
+   "load": [
+    "path"
    ],
    "monitor": [
     "new_data",
@@ -227,7 +495,19 @@
     "quantile",
     "support",
     "support_quantile",
-    "bagging"
+    "bagging",
+    "groups",
+    "prices",
+    "price_growth"
+   ],
+   "optimize_to_target": [
+    "target_roi",
+    "target_marginal_roi",
+    "bounds",
+    "max_change",
+    "groups",
+    "prices",
+    "price_growth"
    ],
    "parameters": [],
    "plan_stability": [
@@ -237,11 +517,25 @@
     "plan_kwargs"
    ],
    "posterior_curves": [],
+   "prior_posterior": [
+    "n"
+   ],
+   "prior_roas": [
+    "n",
+    "seed"
+   ],
+   "prior_sensitivity": [
+    "factor"
+   ],
    "response_curve": [
     "channel",
     "spend_levels"
    ],
+   "review": [],
    "roas_draws": [],
+   "roi_over_time": [
+    "freq"
+   ],
    "save": [
     "path"
    ],
@@ -286,7 +580,12 @@
    "organic",
    "reach_frequency",
    "lift_tests",
-   "escalate"
+   "escalate",
+   "changepoints",
+   "events",
+   "link",
+   "saturation_prior",
+   "saturate_first"
   ]
  },
  "papilon.MarketingGraph": {
@@ -344,6 +643,9 @@
     "roas",
     "sd"
    ],
+   "from_dict": [
+    "data"
+   ],
    "identification": [],
    "mediates": [
     "source",
@@ -368,6 +670,55 @@
   "params": [
    "outcome"
   ]
+ },
+ "papilon.ParetoNBD": {
+  "methods": {
+   "draws": [
+    "n",
+    "seed"
+   ],
+   "expected_purchases": [
+    "rfm",
+    "periods",
+    "params"
+   ],
+   "fit": [
+    "rfm"
+   ],
+   "probability_alive": [
+    "rfm",
+    "params"
+   ],
+   "summary": [],
+   "total_purchases": [
+    "rfm",
+    "periods",
+    "n"
+   ]
+  },
+  "params": []
+ },
+ "papilon.ShiftedBetaGeometric": {
+  "methods": {
+   "draws": [
+    "n",
+    "seed"
+   ],
+   "fit": [
+    "active"
+   ],
+   "lifetime_value": [
+    "margin",
+    "discount",
+    "periods",
+    "renewals"
+   ],
+   "summary": [],
+   "survival": [
+    "periods"
+   ]
+  },
+  "params": []
  },
  "papilon.ai.SYSTEM_PROMPT": {
   "params": null
@@ -512,9 +863,46 @@
    "box"
   ]
  },
+ "papilon.check_data": {
+  "params": [
+   "data",
+   "target",
+   "media",
+   "date_col",
+   "controls",
+   "geo_col",
+   "volume"
+  ]
+ },
  "papilon.count_microstates": {
   "params": [
    "data"
+  ]
+ },
+ "papilon.customer_lifetime_value": {
+  "params": [
+   "buying",
+   "rfm",
+   "periods",
+   "spend",
+   "margin",
+   "discount"
+  ]
+ },
+ "papilon.design_geo_test": {
+  "params": [
+   "data",
+   "kpi",
+   "date_col",
+   "geo_col",
+   "periods",
+   "shares",
+   "exclude",
+   "never_treat",
+   "tries",
+   "power",
+   "seed",
+   "model"
   ]
  },
  "papilon.discover_structure": {
@@ -562,7 +950,8 @@
     "start",
     "end",
     "spend_change",
-    "factor"
+    "factor",
+    "geos"
    ],
    "summary": []
   },
@@ -618,12 +1007,39 @@
    "model"
   ]
  },
+ "papilon.experiment.design_geo_test": {
+  "params": [
+   "data",
+   "kpi",
+   "date_col",
+   "geo_col",
+   "periods",
+   "shares",
+   "exclude",
+   "never_treat",
+   "tries",
+   "power",
+   "seed",
+   "model"
+  ]
+ },
  "papilon.grid_search_optimize": {
   "params": [
    "df",
    "feature_ranges",
    "objective_fn",
    "constraints"
+  ]
+ },
+ "papilon.holidays": {
+  "params": [
+   "start",
+   "end",
+   "country",
+   "names",
+   "before",
+   "after",
+   "subdiv"
   ]
  },
  "papilon.infer_causal_structure": {
@@ -740,6 +1156,15 @@
    "l_max"
   ]
  },
+ "papilon.maxdiff_scores": {
+  "params": [
+   "data",
+   "task_col",
+   "item_col",
+   "best_col",
+   "worst_col"
+  ]
+ },
  "papilon.mmm.GateResult": {
   "methods": {},
   "params": [
@@ -764,6 +1189,10 @@
     "holdout",
     "n_starts"
    ],
+   "compare_baselines": [
+    "drift",
+    "n_starts"
+   ],
    "compare_carryover": [
     "candidates",
     "n_draws",
@@ -771,6 +1200,12 @@
     "accept",
     "refine",
     "max_refine"
+   ],
+   "compare_flighting": [
+    "channel",
+    "spend",
+    "periods",
+    "patterns"
    ],
    "compare_models": [
     "candidates",
@@ -781,10 +1216,17 @@
     "max_refine"
    ],
    "contributions": [],
+   "cross_validate": [
+    "folds",
+    "horizon",
+    "n_starts"
+   ],
    "decompose": [],
    "evaluate_plan": [
     "spend",
-    "against"
+    "against",
+    "prices",
+    "price_growth"
    ],
    "fit": [
     "n_draws",
@@ -793,8 +1235,13 @@
     "refine",
     "max_refine"
    ],
+   "fit_metrics": [],
    "forecast": [
     "future"
+   ],
+   "from_config": [
+    "config",
+    "data"
    ],
    "future_frame": [
     "periods",
@@ -802,10 +1249,14 @@
     "controls",
     "start"
    ],
+   "get_cost_per_outcome": [],
    "get_roi": [],
    "indistinguishable_channels": [
     "spend",
     "band"
+   ],
+   "load": [
+    "path"
    ],
    "monitor": [
     "new_data",
@@ -820,7 +1271,19 @@
     "quantile",
     "support",
     "support_quantile",
-    "bagging"
+    "bagging",
+    "groups",
+    "prices",
+    "price_growth"
+   ],
+   "optimize_to_target": [
+    "target_roi",
+    "target_marginal_roi",
+    "bounds",
+    "max_change",
+    "groups",
+    "prices",
+    "price_growth"
    ],
    "parameters": [],
    "plan_stability": [
@@ -830,11 +1293,25 @@
     "plan_kwargs"
    ],
    "posterior_curves": [],
+   "prior_posterior": [
+    "n"
+   ],
+   "prior_roas": [
+    "n",
+    "seed"
+   ],
+   "prior_sensitivity": [
+    "factor"
+   ],
    "response_curve": [
     "channel",
     "spend_levels"
    ],
+   "review": [],
    "roas_draws": [],
+   "roi_over_time": [
+    "freq"
+   ],
    "save": [
     "path"
    ],
@@ -879,7 +1356,12 @@
    "organic",
    "reach_frequency",
    "lift_tests",
-   "escalate"
+   "escalate",
+   "changepoints",
+   "events",
+   "link",
+   "saturation_prior",
+   "saturate_first"
   ]
  },
  "papilon.mmm.delayed_adstock": {
@@ -901,6 +1383,16 @@
   "params": [
    "x",
    "half_sat"
+  ]
+ },
+ "papilon.optimize_portfolio": {
+  "params": [
+   "models",
+   "total",
+   "max_change",
+   "margins",
+   "bounds",
+   "points"
   ]
  },
  "papilon.persist.FORMAT_VERSION": {
@@ -984,6 +1476,22 @@
    "title"
   ]
  },
+ "papilon.rfm_segments": {
+  "params": [
+   "rfm",
+   "bins"
+  ]
+ },
+ "papilon.rfm_summary": {
+  "params": [
+   "orders",
+   "customer_col",
+   "date_col",
+   "value_col",
+   "period",
+   "end"
+  ]
+ },
  "papilon.scenario_planner": {
   "params": [
    "model",
@@ -1006,6 +1514,16 @@
    "columns",
    "n_samples",
    "bandwidth"
+  ]
+ },
+ "papilon.split_channel": {
+  "params": [
+   "model",
+   "channel",
+   "campaigns",
+   "spread",
+   "n_draws",
+   "seed"
   ]
  },
  "papilon.tracking.log_to_mlflow": {

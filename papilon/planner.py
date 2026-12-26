@@ -96,7 +96,7 @@ def _components(model, idx: np.ndarray) -> dict:
     if type(model).__name__ == "GeoMMM":
         for j in range(K):
             s = model._share[:, j] / model._x_g[:, j]
-            w = d["geo_beta"][idx][:, :, j] * model._y_g[None, :] * model.y_scale
+            w = d["geo_beta"][idx][:, :, j] * model._mult_now(d, j)[idx][:, None] * model._y_g[None, :] * model.y_scale
             weights.append(w); scales.append(s)
     else:
         for j in range(K):
@@ -118,6 +118,14 @@ def _steady_from(comp: dict, x) -> np.ndarray:
                 e = np.exp(-a / hs); f = (1 - e) / (1 + e)
             elif kind == "hill":
                 f = a / (a + hs)
+            elif kind == "none":
+                f = a
+            elif kind == "tanh":
+                f = np.tanh(a / hs)
+            elif kind == "log":
+                f = np.log1p(a / hs)
+            elif kind == "root":
+                f = a ** (1 / (1 + hs))
             else:
                 f = a ** sh / (a ** sh + hs ** sh)
         total = total + np.sum(comp["weights"][j] * np.nan_to_num(f), axis=1)
@@ -136,6 +144,7 @@ def planner_data(model, n_draws: int = 500, title: str | None = None, currency: 
     """
     from . import __version__
     model._require_fit()
+    model._needs_identity("the scenario planner")
     is_geo = type(model).__name__ == "GeoMMM"
     rng = np.random.default_rng(model.seed + 97 if seed is None else seed)
     n = len(model._draws["beta"])

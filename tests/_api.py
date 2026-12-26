@@ -22,6 +22,6 @@ def collect():
             key = f"{mod}.{name}"
             out[key] = {"params": params(obj)}
             if inspect.isclass(obj):
-                out[key]["methods"] = {k: params(v) for k, v in vars(obj).items()
-                                       if not k.startswith("_") and callable(v)}
+                out[key]["methods"] = {k: params(v) for k, v in inspect.getmembers(obj, callable)
+                                       if not k.startswith("_")}
     return out

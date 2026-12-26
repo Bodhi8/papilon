@@ -93,12 +93,14 @@ def load_model(path):
     fam = meta["family"]
     if meta["kind"] == "GeoMMM":
         from .mmm.geo import GeoMMM
-        model = GeoMMM(data, carryover=fam["carryover"], saturation=fam["saturation"], seed=meta["seed"], **cfg)
+        model = GeoMMM(data, carryover=fam["carryover"], saturation=fam["saturation"],
+                        time_varying=fam.get("time_varying"), changepoints=fam.get("changepoints"), seed=meta["seed"], **cfg)
     else:
         model = MMM(data, carryover=fam["carryover"], saturation=fam["saturation"],
-                    time_varying=fam["time_varying"], seed=meta["seed"], **cfg)
+                    time_varying=fam["time_varying"], changepoints=fam.get("changepoints"), seed=meta["seed"], **cfg)
     model._draws = draws
-    model._fam = Family(model.channels, fam["carryover"], fam["saturation"], fam.get("time_varying"))
+    model._fam = Family(model.channels, fam["carryover"], fam["saturation"], fam.get("time_varying"),
+                        fam.get("changepoints"))
     model.gate_results = {k: GateResult(**{**v, "history": [tuple(h) for h in v["history"]],
                                            "pareto_k": float("nan") if v.get("pareto_k") is None else v["pareto_k"]})
                           for k, v in meta["gate_results"].items()}

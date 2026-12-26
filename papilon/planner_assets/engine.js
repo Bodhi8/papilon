@@ -7,7 +7,7 @@
  *
  * A channel's steady-state contribution per period at constant spend x, for posterior
  * draw d, is  sum_g  w[d][g] * f(x * s[g]; half_sat[d], shape[d])  with f the channel's
- * saturation curve (hill, s_curve or logistic). A national model has one component; a
+ * saturation curve (hill, s_curve, logistic, tanh, log, root or none). A national model has one component; a
  * regional model has one per region. This is the same quantity MMM._steady sums.
  */
 (function (root) {
@@ -17,6 +17,10 @@
     if (a <= 0) return 0;
     if (kind === "logistic") { const e = Math.exp(-a / hs); return (1 - e) / (1 + e); }
     if (kind === "hill") return a / (a + hs);
+    if (kind === "none") return a;
+    if (kind === "tanh") return Math.tanh(a / hs);
+    if (kind === "log") return Math.log1p(a / hs);
+    if (kind === "root") return Math.pow(a, 1 / (1 + hs));
     const as = Math.pow(a, sh);
     return as / (as + Math.pow(hs, sh));
   }

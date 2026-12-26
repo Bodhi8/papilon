@@ -48,7 +48,7 @@ import pandas as pd
 from scipy import stats
 from scipy.optimize import nnls
 
-__all__ = ["GeoLiftTest", "GeoLiftResult", "counterfactual_total"]
+__all__ = ["GeoLiftTest", "GeoLiftResult", "counterfactual_total", "design_geo_test"]
 
 
 def _tbr_shrunk_ridge(pre_t: np.ndarray, pre_c: np.ndarray, win_c: np.ndarray,
@@ -134,14 +134,18 @@ class GeoLiftResult:
         })
 
     def as_lift_test(self, channel: str, start, end, spend_change: float | None = None,
-                     factor: float | None = None) -> dict:
+                     factor: float | None = None, geos=None) -> dict:
         """One row for ``papilon.MMM(lift_tests=[...])``.
 
         For a national model, give ``spend_change``: the change in national spend the test
-        made (for a holdout, minus the spend the treated regions would have had).
+        made (for a holdout, minus the spend the treated regions would have had). For a
+        :class:`papilon.GeoMMM`, pass the treated regions as ``geos`` and the change in
+        their spend.
         """
         row = {"channel": channel, "start": str(start), "end": str(end),
                "lift": self.incremental, "se": self.incremental_se}
+        if geos is not None:
+            row["geos"] = list(geos)
         if spend_change is not None:
             row["spend_change"] = float(spend_change)
         elif factor is not None:
@@ -305,3 +309,73 @@ class GeoLiftTest:
         est = np.array(est)
         return {"placebo_error": float(np.sqrt(np.mean(est ** 2))), "bias": float(est.mean()),
                 "range_holds_zero": float(np.mean(held)), "placebos": n, "group_size": k}
+
+
+def design_geo_test(data: pd.DataFrame, kpi: str, date_col: str, geo_col: str, periods: int, shares=(0.1, 0.2, 0.3, 0.5),
+                    exclude=None, never_treat=None, tries: int = 40, power: float = 0.8, seed: int = 0,
+                    model: str = "ridge_tbr") -> pd.DataFrame:
+    """Choose which regions to test in, and see how small a lift the test could detect.
+
+    For each share of the outcome in ``shares``, tries random groups of regions of about that
+    size, reads each out on past windows where nothing happened, and keeps the group with the
+    smallest error. Groups are picked on half of the past windows and scored on the other
+    half, so the error reported is not flattered by the search; it is then averaged with the error
+    of a typical group, since a few windows say little about any one group.
+
+    ``periods`` is the length of the test. ``never_treat`` regions stay in the control group; ``exclude``
+    drops regions altogether. ``detectable_lift_pct`` is the lift, in percent of the test regions'
+    outcome, that a 90% range would separate from zero with probability ``power``; ``detectable_total`` is the
+    same in units of the outcome. ``typical_error_pct`` is the error of a random group, for comparison.
+    ``attrs["groups"]`` maps each share to its control regions.
+    """
+    wide = data.pivot_table(index=date_col, columns=geo_col, values=kpi, aggfunc="sum").sort_index().drop(columns=list(exclude or []))
+    if wide.isna().any().any():
+        raise ValueError("every region needs every period; fill or exclude the incomplete ones")
+    W, names, L = wide.to_numpy(float), list(wide.columns), int(periods)
+    T, G = W.shape
+    windows = [e for e in range(T, 0, -max(1, L)) if e - L >= max(2 * L, 10)][:12]
+    if len(windows) < 4:
+        raise ValueError(f"{T} periods of history is too short to plan a test of {L}; about {max(2 * L, 10) + 4 * L} are needed")
+    size, rng = W.sum(axis=0) / W.sum(), np.random.default_rng(seed)
+    can = [i for i, g in enumerate(names) if g not in set(never_treat or [])]
+
+    def errors(m, ends):
+        out = []
+        for e in ends:
+            cf = counterfactual_total(W[:e - L][:, m], W[:e - L][:, ~m], W[e - L:e][:, ~m], None, model)
+            out.append(100 * (W[e - L:e][:, m].sum() - cf) / abs(cf))
+        return np.array(out)
+    rmse = lambda v: float(np.sqrt(np.mean(v ** 2)))
+    rows, groups = [], {}
+    for share in shares:
+        found = {}
+        for _ in range(4 * tries):
+            m, order = np.zeros(G, bool), rng.permutation(can)
+            for i in order:
+                if size[m].sum() + size[i] <= 1.15 * share and size[m].sum() < 0.9 * share:
+                    m[i] = True
+            if m.any() and G - m.sum() >= 2 and abs(size[m].sum() / share - 1) <= 0.35:
+                found[m.tobytes()] = m
+            if len(found) >= tries:
+                break
+        if not found:
+            continue
+        pick, score = windows[::2], windows[1::2]
+        tried = [(rmse(errors(m, pick)), m) for m in found.values()]
+        best = min(tried, key=lambda t: t[0])[1]
+        held = errors(best, score)
+        typical, n = float(np.median([rmse(errors(m, score)) for _, m in tried])), len(held)
+        # a handful of past windows says little about one group, so its error is averaged with the typical one
+        err, df = float(np.sqrt((n * rmse(held) ** 2 + 6 * typical ** 2) / (n + 6))), n + 5
+        lift = err * float(stats.t.ppf(0.95, df) + stats.t.ppf(power, df))
+        outcome = float(W[-L:][:, best].sum())
+        chosen = [names[i] for i in np.where(best)[0]]
+        groups[share] = [n for n in names if n not in chosen]
+        rows.append({"share": share, "regions": chosen, "actual_share": float(size[best].sum()), "error_pct": err,
+                     "typical_error_pct": typical, "detectable_lift_pct": lift,
+                     "detectable_total": lift / 100 * outcome, "outcome_in_test": outcome})
+    if not rows:
+        raise ValueError("no group of regions matches those shares; try larger shares")
+    out = pd.DataFrame(rows)
+    out.attrs["groups"] = groups
+    return out

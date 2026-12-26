@@ -180,13 +180,12 @@ class Loop:
         if self.recommend_tests:
             v = m.value_of_lift_test(sd=self.test_sd, total=total, n_sim=self.n_sim, seed=self.seed + 97 + k)
             x = plan["optimal_spend"].to_numpy()
-            xs = x / m.spend_scale
-            full = m._curve(xs).mean(axis=0)
+            full = m._by_channel(x)
             weeks = min(self.test_weeks, self.horizon)
             rows = []
             for j, c in enumerate(self.media):
-                cut = xs.copy(); cut[j] *= (1 - self.test_share)
-                lost = float((full[j] - m._curve(cut).mean(axis=0)[j]) * m.y_scale * weeks)
+                cut = np.array(x, dtype=float); cut[j] *= (1 - self.test_share)
+                lost = float((full[j] - m._by_channel(cut)[j]) * weeks)
                 value = float(v.loc[c, "expected_gain"]) * self.payback_periods
                 rows.append({"channel": c, "value": value, "cost": lost, "net": value - lost,
                              "significant": v.loc[c, "expected_gain"] > 2 * v.loc[c, "gain_se"]})

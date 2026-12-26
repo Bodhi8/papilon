@@ -24,6 +24,8 @@ nav:
       - Geo models: geo.md
       - Geo experiments: geo-experiments.md
       - The knowledge graph: knowledge-graph.md
+      - Funnels and campaigns: funnel.md
+      - Customers, choices and new products: customers.md
       - Checking the model: checking.md
       - Planning and forecasting: forecasting.md
       - The scenario planner: scenario-planner.md

@@ -1,6 +1,48 @@
 # Changelog
 
-## Unreleased
+## 1.3.0 (2026-12-26)
+
+### Added: model forms
+- Carryover `weibull_cdf`, `binomial` and `none`; saturation `tanh`, `log`, `root` and `none`.
+- `changepoints`: a channel's effect can step up or down on dates you name.
+- `events` and `holidays()`: a separate effect for each holiday or event, with room before and after.
+- `link="log"`: effects that multiply demand instead of adding to it.
+- `saturate_first` and `saturation_prior`.
+
+### Added: regional models
+- `GeoMMM` now takes organic channels, reach and frequency, time-varying effects, changepoints,
+  events, baseline drift, return priors and lift tests run in named regions.
+- `forecast`, `backtest`, `decompose`, `monitor`, `self_check`, `value_of_lift_test`, `scenarios` and
+  `response_curve` work on regional models, and `optimize_regions` splits a budget across regions and channels.
+
+### Added: planning
+- `optimize_to_target` (total or marginal return), `compare_flighting`, and in `optimize_budget`:
+  `groups`, `prices`, `price_growth`, `objective="cvar"` or a function.
+- `optimize_portfolio`: one budget across several fitted models.
+
+### Added: checking
+- `check_data`, `review`, `fit_metrics`, `prior_posterior`, `prior_sensitivity`, `cross_validate`,
+  `compare_baselines`, `roi_over_time`, `get_cost_per_outcome` and `from_config`.
+
+### Added: funnels, campaigns, experiments, customers and products
+- `FunnelMMM`: direct and indirect returns through steps such as branded search.
+- `split_channel`: returns for the campaigns inside a channel.
+- `design_geo_test`: which regions to treat and the smallest lift a test can detect.
+- `rfm_summary`, `rfm_segments`, `BGNBD`, `ParetoNBD`, `GammaGamma`, `ShiftedBetaGeometric`,
+  `customer_lifetime_value`, `ChoiceModel`, `maxdiff_scores` and `BassDiffusion`.
+
+### Faster
+- Regional models find their starting point with batched gradients. Eight regions and three channels
+  took 25 to 37 seconds and now take about one, with the same log evidence on five simulated datasets.
+  National models with more than 16 sampled parameters that need the general likelihood use the same method.
+
+### Fixed
+- Reach and frequency channels: the units used for new periods and for lift tests are now those of
+  the fitted data. Before, a forecast or a lift test on such a channel rescaled its history.
+
+### Unchanged
+- No default changed. National models give the same numbers as 1.2.0 for the same seed. Regional
+  models differ within sampling noise.
 
 ### Changed
 - The geo experiment placebo benchmark is now `benchmarks/placebo_benchmark.py` (with

@@ -44,13 +44,17 @@ import pandas as pd
 from scipy import optimize, stats
 from scipy.special import betaln, expit, gammaln, logsumexp
 
+from .tools import ModelTools
+
 __all__ = ["MMM", "GateResult"]
 
 _SHAPE_MU, _SHAPE_SD = float(np.log(1.5)), 0.4  # prior on the Hill shape of S-curve channels
 
 
-CARRYOVER_KINDS = ("geometric", "delayed", "weibull")
-SATURATION_KINDS = ("hill", "s_curve", "logistic")
+CARRYOVER_KINDS = ("geometric", "delayed", "weibull", "weibull_cdf", "binomial", "none")
+SATURATION_KINDS = ("hill", "s_curve", "logistic", "tanh", "log", "root", "none")
+_SAT_AT_ONE = {"tanh": 0.76, "log": 0.69, "root": 1.0, "none": 1.0}  # curve height at typical spend; others 0.5
+_CP_SD = 0.5                                         # prior sd of the log change in effect at a changepoint
 _TV_SD = 0.25                                        # prior sd of time-varying effect coefficients
 _WK_MU, _WK_SD = float(np.log(1.5)), 0.5             # Weibull carryover shape
 _WL_MU, _WL_SD = float(np.log(2.0)), 0.6             # Weibull carryover scale, in periods
@@ -60,13 +64,15 @@ _RFS_MU, _RFS_SD = float(np.log(2.0)), 0.3           # frequency-response shape 
 class Family:
     """The functional form of each channel: carryover, saturation and whether its effect drifts.
 
-    ``carryover`` maps channels to "geometric" (default), "delayed" or "weibull";
-    ``saturation`` maps channels to "hill" (default, concave), "s_curve" or
-    "logistic"; ``time_varying`` lists channels whose effect may change over the
-    window (creative wear-out, platform changes).
+    ``carryover`` maps channels to "geometric" (default), "delayed", "weibull",
+    "weibull_cdf", "binomial" or "none"; ``saturation`` maps channels to "hill"
+    (default, concave), "s_curve", "logistic", "tanh", "log", "root" or "none";
+    ``time_varying`` lists channels whose effect may change smoothly over the window
+    (creative wear-out, platform changes); ``changepoints`` maps channels to dates on
+    which their effect may step to a new level (a relaunch, a new agency).
     """
 
-    def __init__(self, channels, carryover=None, saturation=None, time_varying=None):
+    def __init__(self, channels, carryover=None, saturation=None, time_varying=None, changepoints=None):
         carryover, saturation = dict(carryover or {}), dict(saturation or {})
         for what, given, kinds in (("carryover", carryover, CARRYOVER_KINDS), ("saturation", saturation, SATURATION_KINDS)):
             unknown = set(given) - set(channels)
@@ -81,6 +87,15 @@ class Family:
         self.carry = {c: carryover.get(c, "geometric") for c in channels}
         self.sat = {c: saturation.get(c, "hill") for c in channels}
         self.tv = [c for c in channels if c in set(time_varying or [])]
+        cps = {c: sorted(str(pd.Timestamp(d).date()) for d in ([v] if isinstance(v, str) else v))
+               for c, v in dict(changepoints or {}).items()}
+        unknown = set(cps) - set(channels)
+        if unknown:
+            raise ValueError(f"changepoints channels not in the model: {sorted(unknown)}")
+        self.cps = {c: v for c, v in cps.items() if v}
+        both = set(self.cps) & set(self.tv)
+        if both:
+            raise ValueError(f"use time_varying or changepoints for a channel, not both: {sorted(both)}")
 
     @classmethod
     def from_spec(cls, channels, spec, base=None):
@@ -96,7 +111,8 @@ class Family:
         sat.update({c: "logistic" for c in spec.get("logistic", [])})
         sat.update(spec.get("saturation", {}))
         tv = list(dict.fromkeys(tv + list(spec.get("time_varying", []))))
-        return cls(channels, carry, sat, tv)
+        cps = (dict(base.cps) if base is not None and "keep" in spec else {}) | dict(spec.get("changepoints", {}))
+        return cls(channels, carry, sat, tv, cps)
 
     def of(self, kind):
         return [c for c, k in self.carry.items() if k == kind] or [c for c, k in self.sat.items() if k == kind]
@@ -111,24 +127,27 @@ class Family:
 
     def name(self):
         parts = []
-        for kind in ("delayed", "weibull"):
+        for kind in CARRYOVER_KINDS[1:]:
             cs = [c for c, k in self.carry.items() if k == kind]
             if cs:
-                parts.append(f"{kind}:" + ",".join(cs))
-        for kind in ("s_curve", "logistic"):
+                parts.append(("no_carryover:" if kind == "none" else f"{kind}:") + ",".join(cs))
+        for kind in SATURATION_KINDS[1:]:
             cs = [c for c, k in self.sat.items() if k == kind]
             if cs:
-                parts.append(f"{kind}:" + ",".join(cs))
+                parts.append(("linear:" if kind == "none" else f"{kind}:") + ",".join(cs))
         if self.tv:
             parts.append("time_varying:" + ",".join(self.tv))
+        if self.cps:
+            parts.append("changepoints:" + ",".join(self.cps))
         return "+".join(parts) or "all_geometric"
 
     def simple(self):
         return (all(k in ("geometric", "delayed") for k in self.carry.values())
-                and all(k in ("hill", "s_curve") for k in self.sat.values()) and not self.tv)
+                and all(k in ("hill", "s_curve") for k in self.sat.values()) and not self.tv and not self.cps)
 
     def to_dict(self):
-        return {"carryover": dict(self.carry), "saturation": dict(self.sat), "time_varying": list(self.tv)}
+        return {"carryover": dict(self.carry), "saturation": dict(self.sat), "time_varying": list(self.tv),
+                "changepoints": {c: list(v) for c, v in self.cps.items()}}
 
 
 @dataclass
@@ -155,7 +174,7 @@ class GateResult:
         return self.verdict in ("ACCEPT", "SMC")
 
 
-class MMM:
+class MMM(ModelTools):
     """Marketing mix model fit by Papilon's gated importance sampling.
 
     Parameters
@@ -173,14 +192,32 @@ class MMM:
         drift in ways a straight trend and fixed seasonality cannot (default 0).
     l_max : length of the carryover kernel, in periods.
     carryover : dict mapping channels to "geometric" (default), "delayed" (peaks after
-        the period of spend) or "weibull" (a flexible lag shape with two parameters).
+        the period of spend), "weibull" (a flexible lag shape with two parameters),
+        "weibull_cdf" (holds, then falls away), "binomial" (reaches zero at ``l_max``)
+        or "none" (all effect in the period of spend).
     saturation : dict mapping channels to "hill" (default, concave from the first
-        dollar), "s_curve" (Hill with a fitted shape, prior median 1.5) or "logistic".
+        dollar), "s_curve" (Hill with a fitted shape, prior median 1.5), "logistic",
+        "tanh", "log" (keeps rising slowly), "root" (a power below one) or "none" (linear).
     delayed, s_curve : lists, shorthand for ``carryover`` and ``saturation`` (kept from 0.5).
     time_varying : channels whose effect may change across the window, for creative
         wear-out or platform changes. The effect is multiplied by
         ``exp(sum_k g_k * cos(pi * k * (t + 0.5) / T))`` with ``tv_basis`` terms and a
         prior that shrinks toward no change. Plans use the effect as of the last period.
+    changepoints : dict mapping a channel to the dates on which its effect may step to
+        a new level, for example ``{"tv": ["2025-09-01"]}``. Each step has its own size.
+        Plans use the level in force at the end.
+    events : named demand events, as ``{"black_friday": ["2024-11-29", "2025-11-28"]}`` or
+        ``{"easter": {"dates": [...], "before": 1, "after": 0}}`` to add periods either
+        side. Every date of an event shares one effect per lag, and later dates carry it
+        into forecasts. :func:`papilon.holidays` builds these for public holidays.
+    link : "identity" (default, effects add) or "log" (effects multiply: media lifts
+        sales by a percentage of whatever demand there is). With "log" a channel's
+        contribution is what sales would lose without it, so contributions overlap and
+        do not sum to the media total.
+    saturation_prior : dict mapping a channel to (median, sd of the log) of its
+        half-saturation point, in multiples of its average spend (default 1.0, 0.5).
+    saturate_first : channels whose spend saturates within the period before it carries
+        over, instead of the default of carrying over first.
     organic : columns for unpaid activity with carryover and saturation (email sends,
         organic social impressions). Modeled like media, reported in contributions, left
         out of returns and budget plans.
@@ -236,8 +273,17 @@ class MMM:
         reach_frequency: dict[str, tuple[str, str]] | None = None,
         lift_tests=None,
         escalate: str = "smc",
+        changepoints: dict[str, list] | None = None,
+        events: dict | None = None,
+        link: str = "identity",
+        saturation_prior: dict[str, tuple[float, float]] | None = None,
+        saturate_first: list[str] | None = None,
     ) -> None:
-        self._config = dict(target=target, media=list(media), date_col=date_col,
+        if link not in ("identity", "log"):
+            raise ValueError('link must be "identity" or "log"')
+        self._log = link == "log"
+        self._config = dict(events=_event_spec(events), link=link, saturate_first=list(saturate_first or []),
+                            saturation_prior={c: list(v) for c, v in (saturation_prior or {}).items()},target=target, media=list(media), date_col=date_col,
                             controls=list(controls or []), yearly_seasonality=yearly_seasonality,
                             trend=trend, l_max=l_max, period=period, alpha_prior=alpha_prior,
                             roi_priors=dict(roi_priors or {}), roas_prior_scale=roas_prior_scale,
@@ -261,7 +307,8 @@ class MMM:
             raise ValueError(f"reach_frequency channels must be paid media: {sorted(unknown)}")
         carry = dict(carryover or {}) | {c: "delayed" for c in (delayed or [])}
         sat = dict(saturation or {}) | {c: "s_curve" for c in (s_curve or [])}
-        self._fam = Family(self.channels, carry, sat, time_varying)
+        self._fam = Family(self.channels, carry, sat, time_varying, changepoints)
+        self._set_shape_options(saturation_prior, saturate_first)
         self.seed = seed
         self.rng = np.random.default_rng(seed)
         if isinstance(alpha_prior, dict):
@@ -290,16 +337,20 @@ class MMM:
         self.organic_scale = org.mean(axis=0) if self.organic else np.zeros(0)
         if self.organic:
             self.organic_scale[self.organic_scale == 0] = 1.0
-        self._rf_stats = {}
+        self._rf_stats, self._rf_ref = {}, {}
         for c, (rcol, fcol) in self.reach_frequency.items():
             r, f = df[rcol].to_numpy(dtype=float), df[fcol].to_numpy(dtype=float)
             if np.any(r < 0) or np.any(f < 0):
                 raise ValueError(f"reach and frequency for {c} must be non-negative")
             self._rf_stats[c] = (float(r.mean() or 1.0), float(np.median(f[f > 0]) if np.any(f > 0) else 1.0))
-        self.y = self.y_raw / self.y_scale
+        if self._log and np.any(self.y_raw <= 0):
+            raise ValueError('link="log" needs a target above zero in every period')
+        self._y_shift = float(np.log(self.y_raw).mean()) if self._log else 0.0
+        self.y = np.log(self.y_raw) - self._y_shift if self._log else self.y_raw / self.y_scale
         self.spend = self.spend_raw / self.spend_scale
         self._spend_tot = self.spend_raw.sum(axis=0)
         self._T_fit = len(df)
+        self._set_calendar(df[date_col], events)
         self._src = self._sources(df)
         self._W = np.stack([s[1] if s[0] == "w" else np.zeros((len(df), self.l_max)) for s in self._src])
         # Prior scale for each channel's effect b (in units of mean sales). Contribution at
@@ -323,7 +374,7 @@ class MMM:
         n = len(df)
         self._base_x = self._design(df, 0)
         sds = ([100.0] + ([10.0] if trend else []) + [10.0] * (2 * yearly_seasonality)
-               + [10.0] * self._drift + [20.0] * len(self.controls))
+               + [10.0] * self._drift + [10.0] * len(self._event_cols) + [20.0] * len(self.controls))
         self._prior_sd = np.array(sds)  # baseline coefficients, in units of sigma
         v0_inv = np.diag(1 / self._prior_sd ** 2)
         self._vn_inv = v0_inv + self._base_x.T @ self._base_x
@@ -343,6 +394,60 @@ class MMM:
         self._draws: dict[str, np.ndarray] | None = None
 
     # ------------------------------------------------------------- data in
+    def _set_shape_options(self, saturation_prior, saturate_first):
+        for what, names in (("saturation_prior", saturation_prior or {}), ("saturate_first", saturate_first or [])):
+            unknown = set(names) - set(self.channels)
+            if unknown:
+                raise ValueError(f"{what} channels not in the model: {sorted(unknown)}")
+        self._hs_prior = {c: (0.0, 0.5) for c in self.channels} | {
+            c: (float(np.log(m)), float(sd)) for c, (m, sd) in (saturation_prior or {}).items()}
+        self._sat_first = set(saturate_first or [])
+        bad = self._sat_first & set(self.reach_frequency)
+        if bad:
+            raise ValueError(f"saturate_first does not apply to reach and frequency channels: {sorted(bad)}")
+
+    def _set_calendar(self, dates, events):
+        """Period length, the row each changepoint starts on, and the event columns."""
+        d = pd.DatetimeIndex(pd.to_datetime(pd.Series(dates).drop_duplicates())).sort_values()
+        self._dates_fit = d
+        self._step = (d[1:] - d[:-1]).to_series().median() if len(d) > 1 else pd.Timedelta(days=7)
+        self._events = _event_spec(events)
+        self._event_cols = [(name, lag) for name, e in self._events.items()
+                            for lag in range(-e["before"], e["after"] + 1)]
+        clash = set(self._events) & {self.target, *self.channels, *self.controls, "baseline", "actual", "fitted", "residual"}
+        if clash:
+            raise ValueError(f"events need names of their own: {sorted(clash)}")
+        for c, cps in self._fam.cps.items():
+            rows = d.searchsorted(pd.DatetimeIndex(cps))
+            if np.any(rows <= 0) or np.any(rows >= len(d)):
+                raise ValueError(f"changepoints for {c} must fall inside the data, after the first period")
+
+    def _event_design(self, dates) -> list:
+        """One 0/1 column per event and lag: does this period hold the event date, shifted by the lag?"""
+        t = pd.DatetimeIndex(pd.to_datetime(np.asarray(dates)))
+        cols = []
+        for name, lag in self._event_cols:
+            hit = np.zeros(len(t))
+            for e in pd.DatetimeIndex(self._events[name]["dates"]):
+                at = e + lag * self._step
+                hit[(t <= at) & (at < t + self._step)] = 1.0
+            cols.append(hit)
+        return cols
+
+    def _effect_basis(self, c, rows, fam):
+        """Columns that multiply channel c's log effect at ``rows``: smooth terms, steps, or none."""
+        if c in fam.tv:
+            return self._tv_rows(rows)
+        starts = self._dates_fit.searchsorted(pd.DatetimeIndex(fam.cps[c]))
+        return (np.asarray(rows)[:, None] >= starts[None, :]).astype(float)
+
+    def _varies(self, c, fam):
+        return c in fam.tv or c in fam.cps
+
+    def _b_prior(self, c, fam):
+        """Half-normal scale of the effect, adjusted for how high the curve sits at typical spend."""
+        return self._b_scale[c] * 0.5 / _SAT_AT_ONE.get(fam.sat[c], 0.5)
+
     @property
     def delayed(self) -> list[str]:
         return self._fam.delayed
@@ -379,7 +484,8 @@ class MMM:
                 rcol, fcol = self.reach_frequency[c]
                 r = df[rcol].to_numpy(dtype=float) / self._rf_stats[c][0]
                 f = df[fcol].to_numpy(dtype=float)
-                out.append(("rf", self._lagged(r), self._lagged(f), r, f))
+                ref = self._rf_ref.setdefault(c, (r, f))   # the fitted window sets the units, also for new periods
+                out.append(("rf", self._lagged(r), self._lagged(f), *ref))
             else:
                 scale = self.spend_scale[j] if j < len(self.media) else self.organic_scale[j - len(self.media)]
                 out.append(("w", self._lagged(df[c].to_numpy(dtype=float) / scale)))
@@ -408,6 +514,8 @@ class MMM:
         held = np.minimum(idx, getattr(self, "_T_fit", n) - 1)
         for k in range(1, self._drift + 1):
             cols.append(np.cos(np.pi * k * (held + 0.5) / getattr(self, "_T_fit", n)))
+        if self._event_cols:
+            cols += self._event_design(df[self.date_col])
         for c, (mu, sd) in zip(self.controls, self._ctrl_stats):
             v = df[c].to_numpy(dtype=float) if c in df.columns else np.full(n, mu)
             cols.append((v - mu) / sd)
@@ -463,14 +571,16 @@ class MMM:
         lay = []
         for c in self.channels:
             k = fam.carry[c]
-            names = ["za"] if k == "geometric" else ["za", "zu"] if k == "delayed" else ["zwk", "zwl"]
-            names += ["zh", "zb"]
+            names = {"none": [], "delayed": ["za", "zu"], "weibull": ["zwk", "zwl"],
+                     "weibull_cdf": ["zwk", "zwl"]}.get(k, ["za"])
+            names = names + (["zb"] if fam.sat[c] == "none" else ["zh", "zb"])
             if fam.sat[c] == "s_curve":
                 names.append("zs")
             if c in self.reach_frequency:
                 names += ["zrk", "zrs"]
             if c in fam.tv:
                 names += ["zg"] * self.n_tv
+            names += ["zc"] * len(fam.cps.get(c, []))
             lay.append(names)
         return lay
 
@@ -488,8 +598,8 @@ class MMM:
         z = []
         for c, names in zip(self.channels, self._layout(fam)):
             for nm in names:
-                z.append({"za": 0.0, "zu": 0.0, "zwk": _WK_MU, "zwl": _WL_MU, "zh": 0.0,
-                          "zb": np.log(0.4 * self._b_scale[c]), "zs": _SHAPE_MU, "zg": 0.0, "zrs": _RFS_MU,
+                z.append({"za": 0.0, "zu": 0.0, "zwk": _WK_MU, "zwl": _WL_MU, "zh": self._hs_prior[c][0],
+                          "zb": np.log(0.4 * self._b_prior(c, fam)), "zs": _SHAPE_MU, "zg": 0.0, "zc": 0.0, "zrs": _RFS_MU,
                           "zt": np.log(0.3),
                           "zrk": np.log(self._rf_stats[c][1]) if c in self._rf_stats else 0.0}[nm])
         return np.array(z)
@@ -500,9 +610,9 @@ class MMM:
         Z = np.atleast_2d(Z)
         n, k = len(Z), len(self.channels)
         nan = lambda: np.full((n, k), np.nan)
-        P = {"alpha": nan(), "peak": nan(), "wk": nan(), "wl": nan(), "half_sat": np.empty((n, k)),
+        P = {"alpha": nan(), "peak": nan(), "wk": nan(), "wl": nan(), "half_sat": np.ones((n, k)),
              "beta": np.empty((n, k)), "shape": np.ones((n, k)), "rf_k": nan(), "rf_s": nan(),
-             "tv": np.zeros((n, k, self.n_tv))}
+             "tv": np.zeros((n, k, max([self.n_tv] + [len(v) for v in fam.cps.values()])))}
         lp = np.zeros(n)
         i, max_peak = 0, self.l_max - 2
         norm = lambda z, mu, sd: -np.log(sd) - _HALF_LOG_2PI - (z - mu) ** 2 / (2 * sd * sd)
@@ -524,10 +634,10 @@ class MMM:
                         P["wl"][:, j] = np.exp(z); lp += norm(z, _WL_MU, _WL_SD)
                     elif nm == "zh":
                         hs = np.exp(z); P["half_sat"][:, j] = hs
-                        lp += _lognorm_lpdf(hs, 0.5) + z
+                        lp += _lognorm_lpdf(hs, 0.5) + z if self._hs_prior[c] == (0.0, 0.5) else norm(z, *self._hs_prior[c])
                     elif nm == "zb":
                         b = np.exp(z); P["beta"][:, j] = b
-                        lp += _halfnorm_lpdf(b, self._b_scale[c]) + z
+                        lp += _halfnorm_lpdf(b, self._b_prior(c, fam)) + z
                     elif nm == "zs":
                         P["shape"][:, j] = np.exp(z); lp += norm(z, _SHAPE_MU, _SHAPE_SD)
                     elif nm == "zrk":
@@ -536,6 +646,8 @@ class MMM:
                         P["rf_s"][:, j] = np.exp(z); lp += norm(z, _RFS_MU, _RFS_SD)
                     elif nm == "zg":
                         P["tv"][:, j, g] = z; g += 1; lp += norm(z, 0.0, _TV_SD)
+                    elif nm == "zc":
+                        P["tv"][:, j, g] = z; g += 1; lp += norm(z, 0.0, _CP_SD)
                     elif nm == "zt":                        # geo models: spread of effects across geos
                         P.setdefault("tau", np.full((n, k), np.nan))[:, j] = np.exp(z)
                         lp += norm(z, np.log(0.3), 0.5)
@@ -549,6 +661,12 @@ class MMM:
                 k, lam = P["wk"][:, j][:, None], P["wl"][:, j][:, None]
                 edges = np.arange(self.l_max + 1)[None, :]
                 kern = np.diff(1.0 - np.exp(-(edges / lam) ** k), axis=1)
+            elif kind == "weibull_cdf":
+                kern = np.exp(-(lags / P["wl"][:, j][:, None]) ** P["wk"][:, j][:, None])
+            elif kind == "none":
+                kern = np.broadcast_to((lags == 0).astype(float), (len(P["beta"]), self.l_max)).copy()
+            elif kind == "binomial":
+                kern = (1 - lags / self.l_max) ** (1 / P["alpha"][:, j][:, None] - 1)
             else:                             # geometric, or delayed where a peak is set
                 a, pk = P["alpha"][:, j][:, None], P["peak"][:, j][:, None]
                 kern = np.where(np.isnan(pk), a ** lags, a ** ((lags - np.nan_to_num(pk)) ** 2))
@@ -566,7 +684,7 @@ class MMM:
                 G = fs / (fs + kap[:, None, None] ** s[:, None, None])
                 g_all = f[None] ** s[:, None] / (f[None] ** s[:, None] + kap[:, None] ** s[:, None])
                 norm = np.mean(r[None] * g_all, axis=1)          # mean input per draw = 1 after scaling
-                ad = np.einsum("ntl,nl->tn", R[rows][None] * G, kern) / np.maximum(norm, 1e-12)[None, :]
+                ad = ((R[rows][None] * G) @ kern[:, :, None])[..., 0].T / np.maximum(norm, 1e-12)[None, :]
         else:
             ad = src[1][rows] @ kern.T
         return ad * scale
@@ -579,6 +697,14 @@ class MMM:
                 return (1 - e) / (1 + e)
             if kind == "hill":
                 return ad / (ad + hs)
+            if kind == "none":
+                return ad * 1.0
+            if kind == "tanh":
+                return np.tanh(ad / hs)
+            if kind == "log":
+                return np.log1p(ad / hs)
+            if kind == "root":
+                return ad ** (1 / (1 + hs))
             s = P["shape"][:, j]
             a_s = ad ** s
             return a_s / (a_s + hs ** s)
@@ -586,9 +712,18 @@ class MMM:
     def _chan_eff(self, P, fam, j, src, rows, scale=1.0):
         """Contribution of channel j at ``rows`` in model units, shape (rows, draws)."""
         c = self.channels[j]
-        out = P["beta"][:, j] * self._saturate(self._adstock(P, j, fam.carry[c], src, rows, scale), P, j, fam.sat[c])
-        if c in fam.tv:
-            out = out * np.exp(self._tv_rows(rows) @ P["tv"][:, j, :].T)
+        if c in self._sat_first:
+            kern = self._kernel(P, j, fam.carry[c])
+            out = np.zeros((len(rows), len(kern)))
+            for l in range(self.l_max):
+                x = src[1][rows, l] * scale
+                out += kern[:, l] * self._saturate(np.broadcast_to(x[:, None], out.shape), P, j, fam.sat[c])
+            out = P["beta"][:, j] * out
+        else:
+            out = P["beta"][:, j] * self._saturate(self._adstock(P, j, fam.carry[c], src, rows, scale), P, j, fam.sat[c])
+        if self._varies(c, fam):
+            B = self._effect_basis(c, rows, fam)
+            out = out * np.exp(B @ P["tv"][:, j, :B.shape[1]].T)
         return out
 
     def _effects(self, P: dict, W=None, scale: float = 1.0, fam: Family | None = None, src=None) -> np.ndarray:
@@ -614,15 +749,31 @@ class MMM:
         bn = self._b0 + 0.5 * (np.sum(resid * resid, axis=0) - np.sum(mn * (self._vn_inv @ mn), axis=0))
         return mn, bn
 
+    def _contrib(self, eff, y=None):
+        """Contribution in target units of effects shaped (periods, ...). With a log link this is
+        what sales would lose without the channel."""
+        if not self._log:
+            return eff * self.y_scale
+        y = self.y_raw if y is None else y
+        y = y.reshape(y.shape + (1,) * (eff.ndim - y.ndim))
+        return -y * np.expm1(-eff)
+
+    def _gain(self, eff_new, eff_old):
+        """Change in the target when one channel's effect moves from eff_old to eff_new."""
+        if not self._log:
+            return (eff_new - eff_old) * self.y_scale
+        return self.y_raw.reshape((-1,) + (1,) * (eff_new.ndim - 1)) * np.expm1(eff_new - eff_old)
+
     def _calibration_lp(self, P, fam, eff):
         lp = 0.0
         with np.errstate(all="ignore"):
             for j, m, sd in self._roi_idx:
-                roas = eff[:, :, j].sum(axis=0) * self.y_scale / self._spend_tot[j]
+                roas = self._contrib(eff[:, :, j]).sum(axis=0) / self._spend_tot[j]
                 lp = lp + (-0.5 * ((roas - m) / sd) ** 2 - np.log(sd) - _HALF_LOG_2PI)
             for t in self._lift:
-                pred = (self._chan_eff(P, fam, t["j"], t["src_cf"], t["rows"])
-                        - self._chan_eff(P, fam, t["j"], t["src"], t["rows"])).sum(axis=0)
+                diff = (self._chan_eff(P, fam, t["j"], t["src_cf"], t["rows"])
+                        - self._chan_eff(P, fam, t["j"], t["src"], t["rows"]))
+                pred = ((self.y_raw[t["rows"]][:, None] / self.y_scale * np.expm1(diff)) if self._log else diff).sum(axis=0)
                 lp = lp + (-0.5 * ((pred - t["lift"]) / t["se"]) ** 2 - np.log(t["se"]) - _HALF_LOG_2PI)
         return lp
 
@@ -637,7 +788,8 @@ class MMM:
         return np.where(np.isfinite(out), out, -np.inf)
 
     def _fast_ok(self, fam: Family) -> bool:
-        return fam.simple() and not self._lift and not self.reach_frequency
+        return (fam.simple() and not self._lift and not self.reach_frequency and not self._sat_first
+                and not (self._log and self._roi_idx))
 
     def _log_post(self, z: np.ndarray, fam, shaped=None) -> float:
         """One draw. Simple families take a fast path; the rest use the batch code."""
@@ -662,7 +814,12 @@ class MMM:
                     kern = a ** lags
                 zh, zb = z[i], z[i + 1]; i += 2
                 hs, b = np.exp(zh), np.exp(zb)
-                lp += _lognorm_lpdf(hs, 0.5) + zh + _halfnorm_lpdf(b, self._b_scale[c]) + zb
+                hm, hsd = self._hs_prior[c]
+                if (hm, hsd) == (0.0, 0.5):
+                    lp += _lognorm_lpdf(hs, 0.5) + zh + _halfnorm_lpdf(b, self._b_scale[c]) + zb
+                else:
+                    lp += (-np.log(hsd) - _HALF_LOG_2PI - (zh - hm) ** 2 / (2 * hsd * hsd)
+                           + _halfnorm_lpdf(b, self._b_scale[c]) + zb)
                 ad = self._src[j][1] @ (kern / kern.sum())
                 if fam.sat[c] == "s_curve":
                     zs = z[i]; i += 1
@@ -701,6 +858,8 @@ class MMM:
         vals, vecs = np.linalg.eigh(0.5 * (hess + hess.T))
         return vecs @ np.diag(1 / np.maximum(vals, 0.5)) @ vecs.T
 
+    _batch_above = 16                                   # parameters beyond which starting points use batched gradients
+
     def _modes(self, fam: Family, n_starts: int) -> list:
         """Posterior modes from several starts, each with a Laplace covariance and its log posterior.
 
@@ -709,12 +868,22 @@ class MMM:
         """
         f = lambda z: -self._log_post(z, fam)
         z_init = self._init_point(fam)
-        found = []
+        found, k, h = [], len(z_init), 1e-4
+        # Large models: one batch of points per gradient costs about as much as a few single evaluations.
+        batched = k > self._batch_above and not self._fast_ok(fam)
+
+        def fg(z):
+            v = -self._log_post_batch(z + h * np.vstack([np.zeros(k), np.eye(k), -np.eye(k)]), fam)
+            v = np.where(np.isfinite(v), v, 1e10)
+            return float(v[0]), (v[1:k + 1] - v[k + 1:]) / (2 * h)
         for _ in range(n_starts):
             z0 = z_init + self.rng.normal(0, 0.3, len(z_init))
-            r = optimize.minimize(f, z0, method="Nelder-Mead",
-                                  options={"maxiter": 20000, "maxfev": 20000, "xatol": 1e-4, "fatol": 1e-6})
-            r = optimize.minimize(f, r.x, method="BFGS")
+            if batched:
+                r = optimize.minimize(fg, z0, jac=True, method="BFGS", options={"maxiter": 500})
+            else:
+                r = optimize.minimize(f, z0, method="Nelder-Mead",
+                                      options={"maxiter": 20000, "maxfev": 20000, "xatol": 1e-4, "fatol": 1e-6})
+                r = optimize.minimize(f, r.x, method="BFGS")
             if np.isfinite(r.fun):
                 found.append((r.x, float(-r.fun)))
         if not found:
@@ -857,7 +1026,7 @@ class MMM:
         idx = self.rng.choice(len(w), n_keep, p=w)
         self._draws, _ = self._unpack_batch(z[idx], fam)
         self._fam = fam
-        self._roi_cache = self._roas_cache = None
+        self._roi_cache = self._roas_cache = self._level_cache = None
 
     def _family_name(self) -> str:
         return self._fam.name()
@@ -937,9 +1106,11 @@ class MMM:
     def _mult_now(self, P, j, fam=None):
         """Effect multiplier of channel j in the last fitted period, per draw (1 unless time-varying)."""
         fam = self._fam if fam is None else fam
-        if self.channels[j] not in fam.tv:
+        c = self.channels[j]
+        if not self._varies(c, fam):
             return np.ones(len(P["beta"]))
-        return np.exp(P["tv"][:, j, :] @ self._tv_rows(np.array([self._T_fit - 1]))[0])
+        row = self._effect_basis(c, np.array([self._T_fit - 1]), fam)[0]
+        return np.exp(P["tv"][:, j, :len(row)] @ row)
 
     def parameters(self) -> pd.DataFrame:
         """Posterior means of each channel's response parameters (half-saturation in raw input units)."""
@@ -950,15 +1121,15 @@ class MMM:
         for j, c in enumerate(self.channels):
             mult = self._mult_now(d, j)
             row = {"channel": c, "paid": j < len(self.media), "carryover": fam.carry[c], "saturation": fam.sat[c],
-                   "alpha": np.nanmean(d["alpha"][:, j]) if fam.carry[c] != "weibull" else np.nan,
+                   "alpha": np.nanmean(d["alpha"][:, j]) if fam.carry[c] in ("geometric", "delayed", "binomial") else np.nan,
                    "peak_lag": np.nanmean(d["peak"][:, j]) if fam.carry[c] == "delayed" else np.nan,
-                   "weibull_shape": np.nanmean(d["wk"][:, j]) if fam.carry[c] == "weibull" else np.nan,
-                   "weibull_scale": np.nanmean(d["wl"][:, j]) if fam.carry[c] == "weibull" else np.nan,
+                   "weibull_shape": np.nanmean(d["wk"][:, j]) if fam.carry[c].startswith("weibull") else np.nan,
+                   "weibull_scale": np.nanmean(d["wl"][:, j]) if fam.carry[c].startswith("weibull") else np.nan,
                    "half_saturation": (d["half_sat"][:, j].mean() * scale[j]
                                        if c not in self.reach_frequency else d["half_sat"][:, j].mean()),
                    "shape": d["shape"][:, j].mean(),
                    "max_weekly_effect": float((d["beta"][:, j] * mult).mean() * self.y_scale),
-                   "effect_change": float(mult.mean() - 1) if c in fam.tv else 0.0}
+                   "effect_change": float(mult.mean() - 1) if self._varies(c, fam) else 0.0}
             if c in self.reach_frequency:
                 k, s = d["rf_k"][:, j], d["rf_s"][:, j]
                 row["optimal_frequency"] = float(np.median(k * np.maximum(s - 1, 1e-6) ** (1 / s)))
@@ -973,9 +1144,10 @@ class MMM:
         self._require_fit()
         if getattr(self, "_roas_cache", None) is None:
             km = len(self.media)
-            m = self._effects(self._draws)[:, :, :km].sum(axis=0) * self.y_scale
-            bumped = self._effects(self._draws, scale=1.01)[:, :, :km].sum(axis=0) * self.y_scale
-            self._roas_cache = {"roas": m / self._spend_tot, "mroas": (bumped - m) / (0.01 * self._spend_tot),
+            eff = self._effects(self._draws)[:, :, :km]
+            m = self._contrib(eff).sum(axis=0)
+            more = self._gain(self._effects(self._draws, scale=1.01)[:, :, :km], eff).sum(axis=0)
+            self._roas_cache = {"roas": m / self._spend_tot, "mroas": more / (0.01 * self._spend_tot),
                                 "share": m / self.y_raw.sum()}
         return self._roas_cache
 
@@ -1003,7 +1175,7 @@ class MMM:
     def contributions(self) -> pd.DataFrame:
         """Posterior-mean contribution of each channel (paid and organic) per period, in target units."""
         self._require_fit()
-        out = pd.DataFrame(self._effects(self._draws).mean(axis=1) * self.y_scale, columns=self.channels)
+        out = pd.DataFrame(self._contrib(self._effects(self._draws)).mean(axis=1), columns=self.channels)
         out.insert(0, self.date_col, self.data[self.date_col].to_numpy())
         out["baseline_and_controls"] = self.y_raw - out[self.channels].sum(axis=1)
         return out
@@ -1011,25 +1183,54 @@ class MMM:
     def decompose(self) -> pd.DataFrame:
         """Fitted sales split into baseline, each control, and each channel, per period (posterior means).
 
-        ``baseline`` is the intercept, trend, seasonality and drift; each control column
-        is its own effect; ``residual`` is what the model does not explain.
+        ``baseline`` is the intercept, trend, seasonality and drift; each event and control
+        is its own effect; ``residual`` is what the model does not explain. With a log
+        link the parts overlap, so the overlap is shared in proportion to each effect.
         """
         self._require_fit()
         eff = self._effects(self._draws)
         mn, _ = self._marginal_parts(self.y[:, None] - eff.sum(axis=2))
         coef = mn.mean(axis=1)
         X = self._base_x
-        nb = X.shape[1] - len(self.controls)
-        out = pd.DataFrame({self.date_col: self.data[self.date_col].to_numpy(),
-                            "actual": self.y_raw, "baseline": X[:, :nb] @ coef[:nb] * self.y_scale})
-        for i, c in enumerate(self.controls):
-            out[c] = X[:, nb + i] * coef[nb + i] * self.y_scale
+        base, drivers = self._split_design(X, coef)
         for j, c in enumerate(self.channels):
-            out[c] = eff[:, :, j].mean(axis=1) * self.y_scale
-        parts = ["baseline"] + self.controls + self.channels
+            drivers[c] = eff[:, :, j].mean(axis=1)
+        out = pd.DataFrame({self.date_col: self.data[self.date_col].to_numpy(), "actual": self.y_raw})
+        if self._log:
+            D = np.column_stack(list(drivers.values()))
+            tot = D.sum(axis=1)
+            level = np.exp(base + tot + self._y_shift)
+            share = np.where(np.abs(tot) < 1e-9, 1.0, -np.expm1(-tot) / np.where(np.abs(tot) < 1e-9, 1.0, tot))
+            out["baseline"] = level * np.exp(-tot)
+            for i, c in enumerate(drivers):
+                out[c] = level * share * D[:, i]
+        else:
+            out["baseline"] = base * self.y_scale
+            for c, v in drivers.items():
+                out[c] = v * self.y_scale
+        parts = ["baseline"] + list(drivers)
         out["fitted"] = out[parts].sum(axis=1)
         out["residual"] = out["actual"] - out["fitted"]
         return out
+
+    def _split_design(self, X, coef):
+        """Baseline series and a dict of event and control series, in model units."""
+        nc, ne = len(self.controls), len(self._event_cols)
+        nb = X.shape[1] - nc - ne
+        out = {name: np.zeros(len(X)) for name in self._events}
+        for i, (name, _) in enumerate(self._event_cols):
+            out[name] = out[name] + X[:, nb + i] * coef[nb + i]
+        for i, c in enumerate(self.controls):
+            out[c] = X[:, nb + ne + i] * coef[nb + ne + i]
+        return X[:, :nb] @ coef[:nb], out
+
+    def _level(self, P=None):
+        """Log link: average sales per period with no media, per draw."""
+        if P is None:
+            if getattr(self, "_level_cache", None) is None:
+                self._level_cache = self._level(self._draws)
+            return self._level_cache
+        return np.mean(self.y_raw[:, None] * np.exp(-self._effects(P).sum(axis=2)), axis=0)
 
     def _curve(self, xs: np.ndarray, P: dict | None = None, fam: Family | None = None) -> np.ndarray:
         """Steady-state contribution, model units, per draw and paid channel, at scaled spend xs."""
@@ -1050,7 +1251,13 @@ class MMM:
         lv = np.asarray(spend_levels, dtype=float) / self.spend_scale[j]
         ad = np.repeat(lv[:, None], len(self._draws["beta"]), axis=1)
         sat = self._saturate(ad, self._draws, j, self._fam.sat[channel])
-        r = (self._draws["beta"][:, j] * self._mult_now(self._draws, j) * sat).T * self.y_scale
+        r = (self._draws["beta"][:, j] * self._mult_now(self._draws, j) * sat).T
+        if self._log:                           # the other channels stay at their historical average
+            others = self._curve(self.spend_raw.mean(axis=0) / self.spend_scale)
+            others = others.sum(axis=1) - others[:, j]
+            r = (self._level() * np.exp(others))[:, None] * np.expm1(r)
+        else:
+            r = r * self.y_scale
         return pd.DataFrame({"spend": spend_levels, "contribution_mean": r.mean(0),
                              "contribution_p05": np.quantile(r, 0.05, axis=0),
                              "contribution_p95": np.quantile(r, 0.95, axis=0)})
@@ -1068,6 +1275,7 @@ class MMM:
         is the hand-off format used by ``pycausalsim.futures.media_plan_scm``.
         """
         self._require_fit()
+        self._needs_identity("posterior_curves")
         d, km = self._draws, len(self.media)
         mult = np.stack([self._mult_now(d, j) for j in range(km)], axis=1)
         kernel = np.stack([self._kernel(d, j, self._fam.carry[c]) for j, c in enumerate(self.media)], axis=1)
@@ -1083,19 +1291,34 @@ class MMM:
     def _steady(self, x):
         """Steady-state media contribution per period for each posterior draw."""
         xs = np.asarray(x, dtype=float) / self.spend_scale
-        return np.sum(self._curve(xs), axis=-1) * self.y_scale
+        tot = np.sum(self._curve(xs), axis=-1)
+        return self._level() * np.expm1(tot) if self._log else tot * self.y_scale
 
-    def evaluate_plan(self, spend, against=None) -> dict:
+    def _needs_identity(self, what):
+        if self._log:
+            raise NotImplementedError(f'{what} needs channel curves that add up; it is not available with link="log"')
+
+    def _by_channel(self, x):
+        """Mean steady-state contribution of each channel at spend x (with a log link: what is lost without it)."""
+        c = self._curve(np.asarray(x) / self.spend_scale)
+        if not self._log:
+            return c.mean(axis=0) * self.y_scale
+        full = self._level() * np.exp(c.sum(axis=1))
+        return (full[:, None] * -np.expm1(-c)).mean(axis=0)
+
+    def evaluate_plan(self, spend, against=None, prices=None, price_growth=None) -> dict:
         """Posterior distribution of the change in per-period contribution from a plan.
 
         ``spend`` and ``against`` are per-period spend by channel (dict or array in
         ``media`` order). ``against`` defaults to the historical mix at the same total.
+        ``prices`` and ``price_growth`` are described in :meth:`optimize_budget`.
         """
         self._require_fit()
+        units = self._units(prices, price_growth)
         x = self._as_vector(spend)
         hist = self.spend_raw.mean(axis=0)
         base = hist / hist.sum() * x.sum() if against is None else self._as_vector(against)
-        lift = self._steady(x) - self._steady(base)
+        lift = self._steady(units(x)) - self._steady(units(base))
         return {"expected_lift": float(lift.mean()),
                 "lift_p05": float(np.quantile(lift, 0.05)),
                 "lift_p95": float(np.quantile(lift, 0.95)),
@@ -1130,18 +1353,55 @@ class MMM:
             raise ValueError("bounds cannot be met with this total budget")
         return current, lims, observed_hi
 
-    def _solve_plan(self, total, current, lims, objective, quantile, weights=None):
+    def _units(self, prices=None, price_growth=None):
+        """Map spend to spend at historical prices: what the response curves were fitted on."""
+        for what, d in (("prices", prices or {}), ("price_growth", price_growth or {})):
+            unknown = set(d) - set(self.media)
+            if unknown:
+                raise ValueError(f"{what} channels not in media: {sorted(unknown)}")
+        p = np.array([float((prices or {}).get(c, 1.0)) for c in self.media])
+        g = np.array([float((price_growth or {}).get(c, 0.0)) for c in self.media])
+        if np.any(p <= 0) or np.any(g < 0) or np.any(g >= 1):
+            raise ValueError("prices must be above zero and price_growth between 0 and 1")
+        hist = np.maximum(self.spend_raw.mean(axis=0), 1e-12)
+        if not g.any():
+            return lambda x: np.asarray(x, dtype=float) / p
+        return lambda x: np.asarray(x, dtype=float) / (p * np.maximum(np.asarray(x, dtype=float) / hist, 1e-9) ** g)
+
+    def _group_rows(self, groups):
+        out = []
+        for g in groups or []:
+            unknown = set(g["channels"]) - set(self.media)
+            if unknown:
+                raise ValueError(f"constraint channels not in media: {sorted(unknown)}")
+            a = np.array([1.0 if c in g["channels"] else 0.0 for c in self.media])
+            if g.get("min") is not None:
+                out.append({"type": "ineq", "fun": lambda x, a=a, v=float(g["min"]): a @ x - v})
+            if g.get("max") is not None:
+                out.append({"type": "ineq", "fun": lambda x, a=a, v=float(g["max"]): v - a @ x})
+        return out
+
+    def _solve_plan(self, total, current, lims, objective, quantile, weights=None, units=None, groups=None):
         """Best spend vector under the limits; ``weights`` reweights the posterior draws."""
-        base = self._steady(current)
+        steady = self._steady if units is None else (lambda x: self._steady(units(x)))
+        base = steady(current)
         if weights is None:
             mean = lambda v: float(v.mean())
             quant = lambda v: float(np.quantile(v, quantile))
         else:
             mean = lambda v: float(v @ weights)
             quant = lambda v: _weighted_quantile(v, weights, quantile)
-        f_mean = lambda x: -mean(self._steady(x))
-        f = f_mean if objective == "mean" else (lambda x: -quant(self._steady(x) - base))
-        cons = [{"type": "eq", "fun": lambda x: x.sum() - total}]
+        f_mean = lambda x: -mean(steady(x))
+        if objective == "mean":
+            f = f_mean
+        elif objective == "cvar":
+            f = lambda x: -_tail_mean(steady(x) - base, weights, quantile)
+        elif callable(objective):
+            f = lambda x: -float(objective(steady(x) - base))
+        else:
+            f = lambda x: -quant(steady(x) - base)
+        extra = self._group_rows(groups)
+        cons = [{"type": "eq", "fun": lambda x: x.sum() - total}] + extra
         x0 = np.clip(current, [lo for lo, _ in lims], [hi for _, hi in lims])
         starts = [x0]
         concave = all(k == "hill" for k in self._fam.sat.values())
@@ -1154,7 +1414,7 @@ class MMM:
                     share = x0[rest] / max(x0[rest].sum(), 1e-12) * left
                     s[rest] = np.clip(share, [lims[i][0] for i in rest], [lims[i][1] for i in rest])
                     starts.append(s)
-        if objective == "quantile":  # the quantile surface is rough; also start from the mean optimum
+        if objective != "mean":  # the quantile surface is rough; also start from the mean optimum
             r = optimize.minimize(f_mean, x0, method="SLSQP",
                                   bounds=lims, constraints=cons, options={"maxiter": 500, "ftol": 1e-10})
             starts.append(r.x)
@@ -1166,15 +1426,19 @@ class MMM:
         for s0 in starts:
             r = optimize.minimize(f, s0, method="SLSQP", bounds=lims, constraints=cons,
                                   options={"maxiter": 500, "ftol": 1e-10})
-            ok = abs(r.x.sum() - total) < 1e-6 * max(total, 1.0)
+            ok = abs(r.x.sum() - total) < 1e-6 * max(total, 1.0) and all(c["fun"](r.x) > -1e-6 * total for c in extra)
             if ok and (best is None or r.fun < best.fun):
                 best = r
+        if best is None and extra:
+            raise ValueError("the group limits cannot be met with this budget and these channel limits")
         return x0 if best is None else best.x
 
     def optimize_budget(self, total: float, bounds: dict[str, tuple[float, float]] | None = None,
                         max_change: float | None = 0.5, objective: str = "quantile",
                         quantile: float = 0.10, support: str = "flag",
-                        support_quantile: float = 0.95, bagging: int = 0) -> pd.DataFrame:
+                        support_quantile: float = 0.95, bagging: int = 0,
+                        groups: list[dict] | None = None, prices: dict[str, float] | None = None,
+                        price_growth: dict[str, float] | None = None) -> pd.DataFrame:
         """Allocate a per-period budget across channels.
 
         Uses steady-state response curves (constant spend each period) from the
@@ -1196,7 +1460,15 @@ class MMM:
         objective : "quantile" (default) maximizes the ``quantile`` (default
             10th percentile) of the gain over the current mix, which favors plans
             that hold up if the model is wrong; "mean" maximizes expected
-            contribution.
+            contribution; "cvar" maximizes the average gain in the worst ``quantile``
+            of outcomes. A function of the array of gains, one per posterior draw,
+            sets a rule of your own (higher is better).
+        groups : limits on the spend of several channels together, for example
+            ``[{"channels": ["tv", "video"], "min": 200, "max": 400}]``.
+        prices : expected media price against history, by channel: 1.1 means the same
+            spend buys 10% less. Applies to both the plan and the current mix.
+        price_growth : how fast a channel's price climbs as its spend grows: with 0.2,
+            doubling spend raises its price by 2 to the power 0.2, about 15%.
         support : "flag" marks channels whose planned spend exceeds the
             ``support_quantile`` of their historical sustained spend (rolling
             means over the carryover window, since a plan is a sustained level);
@@ -1213,8 +1485,10 @@ class MMM:
         mix (see :meth:`indistinguishable_channels` and :meth:`plan_stability`).
         """
         self._require_fit()
-        if objective not in ("mean", "quantile"):
-            raise ValueError('objective must be "mean" or "quantile"')
+        if objective not in ("mean", "quantile", "cvar") and not callable(objective):
+            raise ValueError('objective must be "mean", "quantile", "cvar" or a function')
+        units = self._units(prices, price_growth)
+        opts = dict(units=units, groups=groups)
         if support not in ("flag", "limit", "ignore"):
             raise ValueError('support must be "flag", "limit" or "ignore"')
         current, lims, observed_hi = self._plan_limits(total, bounds, max_change, support, support_quantile)
@@ -1224,12 +1498,12 @@ class MMM:
             plans = []
             for _ in range(int(bagging)):
                 w = np.zeros(n); w[rng.choice(n, n // 2, replace=False)] = 1.0; w /= w.sum()
-                plans.append(self._solve_plan(total, current, lims, objective, quantile, weights=w))
+                plans.append(self._solve_plan(total, current, lims, objective, quantile, weights=w, **opts))
             x_opt = np.mean(plans, axis=0)        # the average of feasible plans is feasible (limits are a box)
         else:
-            x_opt = self._solve_plan(total, current, lims, objective, quantile)
+            x_opt = self._solve_plan(total, current, lims, objective, quantile, **opts)
 
-        per_channel = lambda x: self._curve(np.asarray(x) / self.spend_scale).mean(axis=0) * self.y_scale
+        per_channel = lambda x: self._by_channel(units(np.asarray(x, dtype=float)))
         out = pd.DataFrame({
             "current_spend": current,
             "optimal_spend": x_opt,
@@ -1238,9 +1512,9 @@ class MMM:
         }, index=pd.Index(self.media, name="channel")).assign(
             change_in_spend=lambda d: d.optimal_spend - d.current_spend,
             outside_support=x_opt > observed_hi + 1e-9)
-        ev = self.evaluate_plan(x_opt, current)
+        ev = self.evaluate_plan(x_opt, current, prices, price_growth)
         out.attrs["summary"] = {k: v for k, v in ev.items() if k != "draws"} | {
-            "objective": objective, "max_change": max_change, "support": support, "bagging": int(bagging),
+            "objective": objective if isinstance(objective, str) else getattr(objective, "__name__", "custom"), "max_change": max_change, "support": support, "bagging": int(bagging),
             "indistinguishable": [tuple(r) for r in self.indistinguishable_channels(current)[["channel_a", "channel_b"]].to_numpy()]}
         return out
 
@@ -1252,8 +1526,11 @@ class MMM:
         for j in range(len(self.media)):
             h = max(rel * xs[j], 1e-6)
             up = xs.copy(); up[j] += h
-            out[:, j] = (self._curve(up)[:, j] - base[:, j]) / (h * self.spend_scale[j])
-        return out * self.y_scale
+            step = self._curve(up)[:, j] - base[:, j]
+            if self._log:
+                step = self._level() * np.exp(base.sum(axis=1)) * np.expm1(step)
+            out[:, j] = step / (h * self.spend_scale[j])
+        return out if self._log else out * self.y_scale
 
     def indistinguishable_channels(self, spend=None, band: float = 0.15) -> pd.DataFrame:
         """Pairs of channels whose marginal returns the posterior cannot rank.
@@ -1306,9 +1583,12 @@ class MMM:
     def _clone(self, data: pd.DataFrame, seed: int | None = None, **overrides) -> "MMM":
         """A new, unfitted model with this model's settings and family on other data."""
         kw = dict(self._config) | {"carryover": dict(self._fam.carry), "saturation": dict(self._fam.sat),
-                                   "time_varying": list(self._fam.tv),
+                                   "time_varying": list(self._fam.tv), "changepoints": dict(self._fam.cps),
                                    "seed": self.seed if seed is None else seed} | overrides
-        return MMM(data, **kw)
+        first = pd.to_datetime(data[self.date_col]).min()
+        last = pd.to_datetime(data[self.date_col]).max()
+        kw["changepoints"] = {c: [d for d in v if first < pd.Timestamp(d) <= last] for c, v in kw["changepoints"].items()}
+        return type(self)(data, **kw)
 
     def backtest(self, holdout: int = 13, n_starts: int = 2) -> pd.DataFrame:
         """Refit without the last ``holdout`` periods and forecast them.
@@ -1343,6 +1623,33 @@ class MMM:
                                 "coverage_90": float(np.mean((actual >= out.p05) & (actual <= out.p95)))}
         return out
 
+    def _simulated_worlds(self, n_worlds, rng, confounded):
+        """Copies of the data with sales redrawn from known parameters: (data, true ROAS, true steady-state value)."""
+        d, k = self._draws, len(self.media)
+        pick = rng.choice(len(d["beta"]), n_worlds, replace=False)
+        truth = {key: v[pick] for key, v in d.items()}
+        eff = self._effects(truth)                                      # (T, worlds, k)
+        mn, bn = self._marginal_parts(self.y[:, None] - eff.sum(axis=2))
+        sigma = np.sqrt(bn / (self._an - 1))
+        y_sim = self._base_x @ mn + eff.sum(axis=2) + rng.normal(size=(len(self.y), n_worlds)) * sigma
+        y_sim = np.exp(y_sim + self._y_shift) if self._log else y_sim * self.y_scale
+        for c, strength in confounded.items():
+            x = self.spend_raw[:, self.media.index(c)]
+            y_sim += strength * self.y_raw.std() * ((x - x.mean()) / (x.std() or 1.0))[:, None]
+        true_roas = self._contrib(eff[:, :, :k], y_sim if self._log else None).sum(axis=0) / self._spend_tot   # (worlds, k)
+        out = []
+        for w in range(n_worlds):
+            df = self.data.copy()
+            df[self.target] = y_sim[:, w]
+            tw = {key: v[w: w + 1] for key, v in truth.items()}
+            level = float(np.mean(y_sim[:, w] * np.exp(-eff[:, w].sum(axis=1)))) if self._log else None
+
+            def true_steady(x, tw=tw, level=level):
+                tot = float(self._curve(np.asarray(x, dtype=float) / self.spend_scale, P=tw).sum())
+                return level * np.expm1(tot) if self._log else tot * self.y_scale
+            out.append((df, true_roas[w], true_steady))
+        return out
+
     def self_check(self, n_worlds: int = 12, confounded: dict[str, float] | None = None,
                    n_starts: int = 2, seed: int | None = None) -> pd.DataFrame:
         """Grade this exact setup on simulated copies of the brand with known returns.
@@ -1367,29 +1674,14 @@ class MMM:
         """
         self._require_fit()
         rng = np.random.default_rng(self.seed + 7 if seed is None else seed)
-        d, k = self._draws, len(self.media)
-        pick = rng.choice(len(d["beta"]), n_worlds, replace=False)
-        truth = {key: v[pick] for key, v in d.items()}
-        eff = self._effects(truth)                                      # (T, worlds, k)
-        mn, bn = self._marginal_parts(self.y[:, None] - eff.sum(axis=2))
-        sigma = np.sqrt(bn / (self._an - 1))
-        y_sim = (self._base_x @ mn + eff.sum(axis=2) + rng.normal(size=(len(self.y), n_worlds)) * sigma) * self.y_scale
-        for c, strength in (confounded or {}).items():
-            x = self.spend_raw[:, self.media.index(c)]
-            y_sim += strength * self.y_raw.std() * ((x - x.mean()) / (x.std() or 1.0))[:, None]
-        true_roas = eff.sum(axis=0) * self.y_scale / self._spend_tot     # (worlds, k)
+        k = len(self.media)
+        worlds = self._simulated_worlds(n_worlds, rng, confounded or {})
         hist = self.spend_raw.mean(axis=0)
         total = float(hist.sum())
         rows, plans = [], []
-        for w in range(n_worlds):
-            df = self.data.copy()
-            df[self.target] = y_sim[:, w]
+        for w, (df, truth_roas, true_steady) in enumerate(worlds):
             m = self._clone(df, seed=self.seed + 100 + w).fit(n_starts=n_starts)
             roi = m.get_roi()
-            tw = {key: v[w: w + 1] for key, v in truth.items()}
-
-            def true_steady(x, tw=tw):
-                return float(self._curve(np.asarray(x, dtype=float) / self.spend_scale, P=tw).sum() * self.y_scale)
             x = m.optimize_budget(total)["optimal_spend"].to_numpy()
             lims = [(0.0, 3.0 * hv) for hv in hist]
             best = max((optimize.minimize(lambda v: -true_steady(v), s0, method="SLSQP", bounds=lims,
@@ -1399,7 +1691,7 @@ class MMM:
             gain, best_gain = true_steady(x) - true_steady(hist), max(-best.fun - true_steady(hist), 0.0)
             plans.append((gain, best_gain))
             for j, c in enumerate(self.media):
-                rows.append({"world": w, "channel": c, "true_roas": true_roas[w, j],
+                rows.append({"world": w, "channel": c, "true_roas": truth_roas[j],
                              "roas_mean": roi.loc[c, "roas_mean"], "roas_p05": roi.loc[c, "roas_p05"],
                              "roas_p95": roi.loc[c, "roas_p95"], "plan_gain": gain, "best_gain": best_gain})
         out = pd.DataFrame(rows)
@@ -1499,7 +1791,11 @@ class MMM:
         lev = 1 + np.einsum("ij,jk,ik->i", xh, self._vn, xh)
         scale = np.sqrt(bn / self._an * lev[:, None])
         rng = np.random.default_rng(self.seed + 1 if seed is None else seed)
-        draws = (mean + scale * rng.standard_t(2 * self._an, size=mean.shape)) * self.y_scale
+        draws = mean + scale * rng.standard_t(2 * self._an, size=mean.shape)
+        if self._log:
+            level = np.exp(mean + self._y_shift)
+            return {"draws": np.exp(draws + self._y_shift), "mean": level, "effects": -level[:, :, None] * np.expm1(-eff)}
+        draws = draws * self.y_scale
         return {"draws": draws, "mean": mean * self.y_scale, "effects": eff * self.y_scale}
 
     def future_frame(self, periods: int, spend: dict | None = None, controls: dict | None = None,
@@ -1606,6 +1902,28 @@ class MMM:
         """Load a model saved with :meth:`save`, without refitting."""
         from ..persist import load_model
         return load_model(path)
+
+def _event_spec(events) -> dict:
+    """Normalize ``events`` to {name: {"dates": [iso], "before": int, "after": int}}."""
+    out = {}
+    for name, e in dict(events or {}).items():
+        e = e if isinstance(e, dict) else {"dates": e}
+        dates = [e["dates"]] if isinstance(e["dates"], str) else list(e["dates"])
+        if not dates:
+            continue
+        out[str(name)] = {"dates": sorted(str(pd.Timestamp(d).date()) for d in dates),
+                          "before": int(e.get("before", 0)), "after": int(e.get("after", 0))}
+    return out
+
+
+def _tail_mean(v, w, q):
+    """Average of the worst share q of outcomes."""
+    o = np.argsort(v)
+    w = np.full(len(v), 1.0 / len(v)) if w is None else np.asarray(w)
+    cw = np.cumsum(w[o])
+    part = np.clip(q - (cw - w[o]), 0, w[o])
+    return float((v[o] * part).sum() / max(part.sum(), 1e-12))
+
 
 def _weighted_quantile(v: np.ndarray, w: np.ndarray, q: float) -> float:
     o = np.argsort(v)
