@@ -13,6 +13,21 @@ model.pooling()                  # how much effects differ across regions
 model.optimize_budget(total)     # national plan, each channel split across regions as it was
 ```
 
+**Read the ranges with care.** `GeoMMM` treats each region's surprises as independent of the
+others. Real regions share weather, news and the economy, and then its ranges come out too
+narrow. On 60 simulated brands with 12 regions, where three quarters of the weekly noise (by variance) was
+shared by all regions, the 90% ranges held the true return 83% of the time. A national `MMM`
+fitted to the same sales added up held it 97% of the time, with ranges about 30% wider.
+`self_check` does not catch this, because its simulated regions do not share shocks.
+
+Until this is fixed:
+
+- Fit `MMM` on the national totals as well. Where the two disagree, trust the wider range.
+- Treat a regional plan's expected gain as optimistic. In the same test, plans delivered 62% of the
+  gain they promised.
+- Confirm large moves with a [geo experiment](geo-experiments.md). Its range is built from the
+  regions left alone, so this problem does not affect it.
+
 **How it works.** Curve shapes (carryover, saturation) are shared by all regions, in each
 region's own spend units, so a small region and a large one saturate at the same share
 of their usual spend. Each region has its own effect size, drawn around a pooled effect

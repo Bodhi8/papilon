@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Known issue
+- `GeoMMM` ranges are too narrow when regions share shocks such as weather or news. The
+  [geo guide](docs/geo.md) has the size of the effect and what to do until it is fixed.
+
 ## 1.3.0 (2026-12-26)
 
 ### Added: model forms
