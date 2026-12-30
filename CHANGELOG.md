@@ -1,6 +1,26 @@
 # Changelog
 
-## Unreleased
+## 1.4.0 (2026-12-30)
+
+### Fixed
+- `GeoLiftResult.as_lift_test` takes `treated_share`, the test regions' share of the channel's spend. With
+  `factor`, the multiple of usual spend those regions ran, it scales the lift and its standard error up to
+  the nation. The documented route, `spend_change`, made a national model read a full stop in some regions
+  as a small cut everywhere. On 100 simulated brands the median error in the channel's return after a full
+  stop falls from 32.1% to 11.3%. For doubled or tripled spend it does not fall.
+- Lift test rows for `MMM` take `share_changed`: the share of usual spend the test changed, when the data
+  already includes that change. The model then measures the lift from usual spend, not from the reduced
+  spend on record. `as_lift_test` sets it. Without it, the 11.3% above is 17.8%.
+- The [geo experiments](docs/geo-experiments.md) and [calibration](docs/calibration.md) guides no longer
+  recommend `spend_change` for a regional test.
+
+### Changed
+- `as_lift_test` warns when it gets neither `treated_share` nor `geos`. The row it returns is unchanged.
+- New optional parameters: `treated_share` and `data_has_test` in `as_lift_test`, and `share_changed` in lift
+  test rows and `Loop.record_test`.
+
+### Unchanged
+- Models, defaults and existing lift test rows give the same numbers as 1.3.0.
 
 ### Known issue
 - `GeoMMM` ranges are too narrow when regions share shocks such as weather or news. The

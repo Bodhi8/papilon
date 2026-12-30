@@ -123,7 +123,9 @@
     "end",
     "spend_change",
     "factor",
-    "geos"
+    "geos",
+    "treated_share",
+    "data_has_test"
    ],
    "summary": []
   },
@@ -382,7 +384,8 @@
     "se",
     "factor",
     "spend_change",
-    "readout"
+    "readout",
+    "share_changed"
    ]
   },
   "params": [
@@ -951,7 +954,9 @@
     "end",
     "spend_change",
     "factor",
-    "geos"
+    "geos",
+    "treated_share",
+    "data_has_test"
    ],
    "summary": []
   },
@@ -1111,7 +1116,8 @@
     "se",
     "factor",
     "spend_change",
-    "readout"
+    "readout",
+    "share_changed"
    ]
   },
   "params": [

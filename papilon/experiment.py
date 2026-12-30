@@ -41,6 +41,7 @@ difference in differences: see ``benchmarks/PLACEBO_BENCHMARK.md``.
 """
 from __future__ import annotations
 
+import warnings
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -134,24 +135,57 @@ class GeoLiftResult:
         })
 
     def as_lift_test(self, channel: str, start, end, spend_change: float | None = None,
-                     factor: float | None = None, geos=None) -> dict:
-        """One row for ``papilon.MMM(lift_tests=[...])``.
+                     factor: float | None = None, geos=None, treated_share: float | None = None,
+                     data_has_test: bool = True) -> dict:
+        """One row for ``papilon.MMM(lift_tests=[...])`` or ``papilon.GeoMMM(lift_tests=[...])``.
 
-        For a national model, give ``spend_change``: the change in national spend the test
-        made (for a holdout, minus the spend the treated regions would have had). For a
-        :class:`papilon.GeoMMM`, pass the treated regions as ``geos`` and the change in
-        their spend.
+        For a national :class:`papilon.MMM`, give ``factor`` and ``treated_share``. ``factor`` is
+        what the test regions ran: 0 for a full stop, 2 for doubled spend. ``treated_share`` is the
+        test regions' share of the channel's spend before the test. The lift and its standard error
+        are divided by that share, so the row says what the same change would have done everywhere.
+        This assumes the test regions respond like the rest.
+
+        National totals already include the spend the test changed. The row says so
+        (``share_changed``), and the model measures the lift from the spend there would have been
+        without the test. If the model is fitted only on regions the test left alone, pass
+        ``data_has_test=False`` and make ``treated_share`` the test regions' spend divided by the
+        spend of the regions modeled.
+
+        For a :class:`papilon.GeoMMM`, pass the treated regions as ``geos``, with ``factor`` or the
+        change in their spend as ``spend_change``. Nothing is scaled.
+
+        Without ``treated_share`` or ``geos`` the row is returned unscaled, with a warning: a national
+        model reads ``spend_change`` from a full stop in some regions as a small cut everywhere.
         """
+        if spend_change is None and factor is None:
+            raise ValueError("give factor with treated_share (national models), or geos with factor or spend_change")
+        scale = 1.0
+        if treated_share is not None:
+            if geos is not None:
+                raise ValueError("give treated_share (national models) or geos (GeoMMM), not both")
+            if factor is None or spend_change is not None:
+                raise ValueError("treated_share goes with factor, the multiple of usual spend the test regions ran, "
+                                 "not with spend_change")
+            if not 0 < treated_share <= (1 if data_has_test else 10):      # untouched regions can be the smaller group
+                raise ValueError("treated_share is a positive fraction (0.2 for a fifth), not a percentage")
+            scale = 1 / float(treated_share)
+        elif geos is None:
+            warnings.warn(
+                "as_lift_test without treated_share or geos returns the lift of the test regions alone. A national "
+                "model then reads the test as a different one: spend_change from a full stop in some regions looks "
+                "like a small cut everywhere. For MMM give factor (0 for a full stop) and treated_share, the test "
+                "regions' share of the channel's spend before the test. For GeoMMM give geos.",
+                UserWarning, stacklevel=2)
         row = {"channel": channel, "start": str(start), "end": str(end),
-               "lift": self.incremental, "se": self.incremental_se}
+               "lift": self.incremental * scale, "se": self.incremental_se * scale}
         if geos is not None:
             row["geos"] = list(geos)
         if spend_change is not None:
             row["spend_change"] = float(spend_change)
-        elif factor is not None:
-            row["factor"] = float(factor)
         else:
-            raise ValueError("give spend_change (national models) or factor")
+            row["factor"] = float(factor)
+        if treated_share is not None and data_has_test:
+            row["share_changed"] = float(treated_share)
         return row
 
 

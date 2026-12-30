@@ -202,6 +202,8 @@ class GeoMMM(MMM):
             c, given = t.get("channel"), lambda k: t.get(k) is not None and not (np.isscalar(t[k]) and pd.isna(t[k]))
             if c not in self.media:
                 raise ValueError(f"lift test channel {c!r} is not in media")
+            if given("share_changed"):
+                raise ValueError("share_changed is for national models; give GeoMMM the treated regions as geos")
             geos = list(t["geos"]) if given("geos") else self.geos
             unknown = set(geos) - set(self.geos)
             if unknown:

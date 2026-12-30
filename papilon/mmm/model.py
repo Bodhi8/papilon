@@ -230,7 +230,12 @@ class MMM(ModelTools):
         outcome measured over the test plus ``readout`` periods, in target units),
         ``se`` (its standard error), and either ``factor`` (the test multiplied the
         channel's spend by this, 0 for a holdout) or ``spend_change`` (total change in
-        spend over the test). Optional ``readout`` (periods after the test included in
+        spend over the test). A test run in only some regions needs its lift and ``se`` scaled up
+        to the data modeled, with the ``factor`` those regions ran:
+        :meth:`papilon.GeoLiftResult.as_lift_test` does this. Optional ``share_changed`` (with
+        ``factor``): the share of the channel's usual spend that the test changed, when the spend
+        recorded in ``data`` already includes that change. The model then measures the lift from the
+        usual spend, not from the recorded spend. Optional ``readout`` (periods after the test included in
         the measurement, default ``l_max - 1``). The model's predicted lift for the same
         change in the same periods enters the likelihood, so the test calibrates the
         curve at the spend level and season where it ran.
@@ -556,12 +561,26 @@ class MMM(ModelTools):
                 raise ValueError("each lift test needs factor or spend_change")
             if factor < 0:
                 raise ValueError("a lift test cannot reduce spend below zero")
+            src = self._src[j]
+            if "share_changed" in t and pd.notna(t.get("share_changed")):
+                share = float(t["share_changed"])
+                if not ("factor" in t and pd.notna(t.get("factor"))) or not 0 < share <= 1:
+                    raise ValueError("share_changed needs factor and must be above 0 and at most 1")
+                kept = 1 - share + share * factor          # recorded spend as a share of usual spend
+                if kept <= 0:
+                    raise ValueError(f"lift test on {c}: the data records no spend in the test, so usual spend is unknown")
+                window = window / kept
+                usual = self.data.copy()
+                u = usual[col].to_numpy(dtype=float).copy()
+                u[r0:r1] = window
+                usual[col] = u
+                src = self._sources(usual)[j]
             cf = self.data.copy()
             v = cf[col].to_numpy(dtype=float).copy()
             v[r0:r1] = window * factor
             cf[col] = v
             src_cf = self._sources(cf)[j]
-            out.append({"j": j, "rows": rows, "src": self._src[j], "src_cf": src_cf,
+            out.append({"j": j, "rows": rows, "src": src, "src_cf": src_cf,
                         "lift": float(t["lift"]) / self.y_scale, "se": float(t["se"]) / self.y_scale,
                         "channel": c, "factor": factor})
         return out

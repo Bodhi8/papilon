@@ -65,8 +65,9 @@ def test_large_penalty_matches_tbr():
 def test_lift_test_row_and_errors():
     df, tr, s, e = _panel(lift=0.05)
     res = pp.GeoLiftTest(df, "sales", "date", "region", tr, s, e).fit().result
-    row = res.as_lift_test("paid_social", s, e, spend_change=-12000)
-    assert row["spend_change"] == -12000 and row["se"] > 0
+    with pytest.warns(UserWarning, match="treated_share"):
+        row = res.as_lift_test("paid_social", s, e, spend_change=-12000)
+    assert row["spend_change"] == -12000 and row["lift"] == res.incremental and row["se"] == res.incremental_se
     with pytest.raises(ValueError):
         res.as_lift_test("paid_social", s, e)
     with pytest.raises(ValueError):
