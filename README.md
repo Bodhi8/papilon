@@ -79,7 +79,8 @@ model = pp.MMM(
     seed=11,
 )
 
-# Does online video's effect peak after the week it runs? Let the data decide.
+# Does online video's effect peak after the week it runs, and are the curves concave or
+# S-shaped? With three years of data, let the data decide both.
 families = model.compare_carryover({
     "all_geometric": [],
     "video_delayed": ["online_video"],
@@ -93,34 +94,36 @@ plan.attrs["summary"]   # expected gain, 90% interval, chance it beats the curre
 Output from `examples/mmm_quickstart.py`, abridged (spend and sales in $ thousands):
 
 ```
-               log_evidence  log_bayes_factor_vs_best  probability  ess_fraction verdict
-all_geometric       242.639                   -20.991          0.0         0.146  ACCEPT
-video_delayed       263.629                     0.000          1.0         0.140  ACCEPT
+                        log_evidence  log_bayes_factor_vs_best  probability  ess_fraction verdict
+all_geometric                242.642                   -20.914        0.000         0.148  ACCEPT
+all_geometric, s_curve       246.992                   -16.564        0.000         0.133  ACCEPT
+video_delayed                263.557                     0.000        0.763         0.238  ACCEPT
+video_delayed, s_curve       262.390                    -1.166        0.237         0.110  ACCEPT
 
                 spend  roas_mean  roas_p05  roas_p95  mroas_mean  true_roas
-paid_search   4729.95       0.65      0.04      1.76        0.30       1.25
-paid_social   7678.08       0.95      0.42      1.68        0.47       1.50
-online_video  7369.53       1.75      1.50      2.02        0.86       1.57
-display       3497.10       0.63      0.04      1.54        0.31       0.74
+paid_search   4729.95       0.65      0.07      1.58        0.30       1.25
+paid_social   7678.08       0.99      0.46      1.72        0.47       1.50
+online_video  7369.53       1.76      1.51      2.01        0.86       1.57
+display       3497.10       0.64      0.11      1.57        0.32       0.74
 
               current_spend  optimal_spend  change_in_spend  outside_support
-paid_search            30.3           20.7             -9.6            False
-paid_social            49.2           43.5             -5.7            False
-online_video           47.2           70.9             23.6             True
-display                22.4           14.1             -8.3            False
+paid_search            30.3           21.2             -9.1            False
+paid_social            49.2           41.2             -8.0            False
+online_video           47.2           70.0             22.7             True
+display                22.4           16.8             -5.6            False
 ```
 
 The model picks the delayed carryover shape for online video and puts its peak at 2.0
-weeks, the true value. Every true ROAS falls inside its 90% interval. The point
+weeks, the true value. It also keeps concave curves, which is how the data were made. Every true ROAS falls inside its 90% interval. The point
 estimates for paid search and paid social are low: search spend in this dataset follows
 seasonal demand, which makes it hard to separate from seasonality with three years of
 weekly data. That is the job lift tests do: pass a measured return as
 `roi_priors={"paid_search": (mean, sd)}` and the model is calibrated to it.
 
-The plan moves $23,600 a week toward online video and flags that $70,900 a week is
+The plan moves $22,700 a week toward online video and flags that $70,000 a week is
 more than the brand has sustained before. Against the true response curves it adds
-$4,400 a week in sales, about 79% of the best possible reallocation ($5,600). The 0.3
-optimizer, on the same fit, moves $38,000 for $800.
+$3,700 a week in sales, about 67% of the best possible reallocation ($5,600). The 0.3
+optimizer, on the same fit, moves $37,400 for $900.
 
 ## The scenario planner: no code (new in 1.1)
 
@@ -302,6 +305,20 @@ Differences of a few points are within the noise of 16 brands. A least-squares
 regression on adstocked spend, graded on the same standard brands, holds the truth 45%
 of the time and its plans lose money for half of them. Brands with launches the model
 cannot see remain the weak spot; the learning loop's tests are the remedy (see above).
+
+The release after 1.3 lets `compare_carryover` choose the curve shape along with the carryover
+when the data cover at least three years. On 60 simulated brands per track with 156 weeks of data:
+
+| Track | 90% range holds the truth | Best gain captured | Plans that lost money |
+|---|---|---|---|
+| Standard | 96% to 96% | 45% to 42% | 0 to 1 of 60 |
+| Hard (unobserved launches) | 72% to 85% | 8% to 15% | 23 to 22 of 60 |
+| S-curve | 54% to 88% | 32% to 36% | 2 to 0 of 60 |
+
+With 80 or 104 weeks the same choice made ranges too narrow on standard brands, so shorter data
+keep concave curves ([results by length](benchmarks/SHAPE_HISTORY.md)). Hidden launches
+remain the weak spot: plans still lose money for 22 of those 60 brands, and they promise far more
+than they deliver.
 
 ## How the model is fit
 

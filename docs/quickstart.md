@@ -18,7 +18,9 @@ model = pp.MMM(df, target="sales", media=media, date_col="date", controls=["pric
 model.compare_carryover({"all_geometric": [], "video_delayed": ["online_video"]})
 ```
 
-`compare_carryover` fits each candidate and keeps the one the data supports. Check the
+`compare_carryover` fits each candidate and keeps the one the data supports. From three years of
+data (at least 156 periods) it also tries each one with S-shaped curves; pass `shape="keep"` to
+compare carryover only. Check the
 `verdict` column: `ACCEPT` means the fit passed its own quality gate.
 
 ```python

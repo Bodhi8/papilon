@@ -61,6 +61,7 @@ class Loop:
         periods exceeds the sales the holdout is expected to give up. Experiments cost
         money; the loop runs one only when it is expected to pay for itself.
     carryover_candidates : passed to ``compare_carryover`` each refresh; default: fit once.
+        From three years of data that comparison chooses the curve shape too.
     model_kwargs, plan_kwargs : passed to :class:`papilon.MMM` and ``optimize_budget``.
     """
 

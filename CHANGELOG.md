@@ -2,6 +2,26 @@
 
 ## Unreleased
 
+### Changed: `compare_carryover` chooses the curve shape from three years of data
+- With at least 156 periods that span three years, `MMM.compare_carryover` fits each carryover
+  family with concave and with S-shaped curves and the Bayes factor picks among all of them. The
+  S-curve fits appear in the result as `"<family>, s_curve"`. Shorter data give the same numbers as
+  1.3.0 for the same seed. So do models fitted with `fit`, and regional models.
+- `shape="keep"` compares carryover only, as before. `shape="choose"` chooses the curve on any
+  length of data.
+- Why: on 60 simulated brands per track with 156 weeks, coverage of the 90% range went from 72% to
+  85% on brands with unobserved launches and from 54% to 88% on S-curve brands, and stayed at 96% on
+  standard brands. Plans that lost money went from 25 to 23 of 180.
+- Known cost (`benchmarks/recovery.py`, 60 brands each): on brands with unobserved launches the default
+  plan's promised gain went from 13.5 to 26.8 a week while its true gain went from 0.6 to 1.1. On
+  standard brands it went from 3.8 to 3.9 promised and from 2.9 to 2.8 true.
+- Why not on shorter data: on standard brands coverage fell from 93% to 89% at 104 weeks and from 91%
+  to 85% at 80 weeks. Lengths between 104 and 156 weeks were not tested.
+- Results change for anyone who calls it on three years of data without `shape`, `Loop` included when
+  `carryover_candidates` is set. Fitting takes about three times as long there.
+- `benchmarks/shape_history.py` and `benchmarks/SHAPE_HISTORY.md` hold the test. The leaderboard was
+  rerun and has a new entry, "Papilon, concave curves", with the previous default.
+
 ### Known issue
 - `GeoMMM` ranges are too narrow when regions share shocks such as weather or news. The
   [geo guide](docs/geo.md) has the size of the effect and what to do until it is fixed.

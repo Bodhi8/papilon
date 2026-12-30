@@ -183,6 +183,9 @@ class GeoMMM(MMM):
         self.gate_results, self.family_probabilities, self._draws = {}, {}, None
 
     # -------------------------------------------------------------- data in
+    def _long_enough_for_shape(self) -> bool:
+        return False  # the default was tested on national models only; shape="choose" still works here
+
     def _geo_sources(self, df, g) -> list:
         """Inputs of region g in its own units; the fitted window sets the units for later periods too."""
         out = []

@@ -1,4 +1,5 @@
 import numpy as np
+import pandas as pd
 import pytest
 
 import papilon as pp
@@ -68,8 +69,9 @@ def test_bayes_factor_recovers_delayed_video(data):
     m = pp.MMM(df, target="sales", media=MEDIA, date_col="date",
                controls=["price_index", "promo"], seed=11)
     fam = m.compare_carryover({"all_geometric": [], "video_delayed": ["online_video"]})
+    # the simulated curves are concave: that shape wins, and delayed video holds the evidence with either
     assert fam["probability"].idxmax() == "video_delayed"
-    assert fam.loc["video_delayed", "probability"] > 0.99
+    assert fam.loc[["video_delayed", "video_delayed, s_curve"], "probability"].sum() > 0.99
     assert abs(m.parameters().loc["online_video", "peak_lag"] - 2.0) < 0.5
     roi = m.get_roi()
     true_video = truth["summary"]["online_video"]["roas"]
@@ -165,3 +167,59 @@ def test_effect_prior_is_on_the_roas_scale(data):
     custom = pp.MMM(df, target="sales", media=MEDIA, date_col="date", roas_prior_scale={"display": 4.0})
     assert custom._b_scale["display"] == pytest.approx(2 * s["display"])
     assert custom._b_scale["paid_search"] == pytest.approx(s["paid_search"])
+
+
+# ------------------------------------------------- curve shape in compare_carryover
+CANDS = {"all_geometric": [], "video_delayed": ["online_video"]}
+
+
+def _families(monkeypatch, model, **kw):
+    """The specs compare_carryover would fit, without fitting them."""
+    seen = {}
+    monkeypatch.setattr(model, "compare_models", lambda specs, *a: seen.update(specs))
+    model.compare_carryover(CANDS, **kw)
+    return seen
+
+
+def _on_dates(n, freq):
+    r = np.random.default_rng(0)
+    return pd.DataFrame({"date": pd.date_range("2020-01-06", periods=n, freq=freq), "sales": r.normal(100, 5, n),
+                         "a": r.gamma(4, 1, n), "b": r.gamma(4, 1, n), "online_video": r.gamma(4, 1, n)})
+
+
+@pytest.mark.parametrize("n, freq, chosen", [
+    (155, "W-MON", False), (156, "W-MON", True), (104, "W-MON", False),
+    (156, "D", False), (1091, "D", False), (1092, "D", True),   # three years, not 156 rows
+    (36, "MS", False),                                          # three years, but only 36 rows
+])
+def test_shape_is_chosen_by_default_from_three_years(monkeypatch, n, freq, chosen):
+    m = pp.MMM(_on_dates(n, freq), "sales", ["a", "b", "online_video"], "date")
+    names = list(_families(monkeypatch, m))
+    assert names == (["all_geometric", "all_geometric, s_curve", "video_delayed", "video_delayed, s_curve"]
+                     if chosen else ["all_geometric", "video_delayed"])
+
+
+def test_shape_argument_overrides_the_length_rule(monkeypatch):
+    short, long = _on_dates(80, "W-MON"), _on_dates(156, "W-MON")
+    args = ("sales", ["a", "b", "online_video"], "date")
+    assert len(_families(monkeypatch, pp.MMM(short, *args), shape="choose")) == 4
+    assert len(_families(monkeypatch, pp.MMM(long, *args), shape="keep")) == 2
+    with pytest.raises(ValueError, match="shape"):
+        pp.MMM(long, *args).compare_carryover(CANDS, shape="convex")
+
+
+def test_shape_choice_leaves_curves_the_user_set(monkeypatch):
+    df = _on_dates(156, "W-MON").assign(reach=5.0, freq=2.0)
+    m = pp.MMM(df, "sales", ["a", "b", "online_video"], "date", saturation={"a": "logistic"},
+               reach_frequency={"b": ("reach", "freq")})
+    sat = _families(monkeypatch, m)["video_delayed, s_curve"]["saturation"]
+    assert sat == {"a": "logistic", "b": "hill", "online_video": "s_curve"}
+    fixed = pp.MMM(df, "sales", ["a", "online_video"], "date", s_curve=["a", "online_video"])
+    assert list(_families(monkeypatch, fixed)) == ["all_geometric", "video_delayed"]
+
+
+def test_regional_models_keep_their_curves_by_default(monkeypatch):
+    df = pd.concat([_on_dates(156, "W-MON").assign(region=r) for r in ("n", "s")], ignore_index=True)
+    m = pp.GeoMMM(df, "sales", ["a", "b", "online_video"], "date", "region")
+    assert len(_families(monkeypatch, m)) == 2
+    assert len(_families(monkeypatch, m, shape="choose")) == 4
