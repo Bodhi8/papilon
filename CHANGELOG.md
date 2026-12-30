@@ -2,6 +2,13 @@
 
 ## 1.4.0 (2026-12-30)
 
+### Added
+- `MMM(noise="ar1")`: unexplained sales can carry over from one period to the next. With no lift test, 90% ranges
+  held the true return on 75 of 100 simulated brands, up from 57, and the median error fell from 38.8% to
+  28.8%. After a regional stop they held it on 86, up from 76. Forecasts start from the last period's
+  surprise. The default is unchanged. See [model families](docs/model-families.md).
+- `benchmarks/noise.py`, and an `ar1` fit in `benchmarks/recovery.py`.
+
 ### Fixed
 - `GeoLiftResult.as_lift_test` takes `treated_share`, the test regions' share of the channel's spend. With
   `factor`, the multiple of usual spend those regions ran, it scales the lift and its standard error up to
@@ -20,7 +27,7 @@
   test rows and `Loop.record_test`.
 
 ### Unchanged
-- Models, defaults and existing lift test rows give the same numbers as 1.3.0.
+- Default models and existing lift test rows give the same numbers as 1.3.0.
 
 ### Known issue
 - `GeoMMM` ranges are too narrow when regions share shocks such as weather or news. The

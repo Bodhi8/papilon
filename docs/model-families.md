@@ -46,6 +46,30 @@ size.
 **Baseline drift** (`baseline_drift=3`) adds slow terms to the baseline for demand that
 moves in ways a straight trend and fixed seasonality cannot.
 
+**Noise that carries over.** By default each period's unexplained sales are treated as unrelated to
+the last period's. Demand the model never sees usually lasts for weeks, and then the default ranges come out
+too narrow. `noise="ar1"` measures how much of the noise carries into the next period and allows for it:
+
+```python
+model = pp.MMM(df, "sales", media, "date", noise="ar1").fit()
+model.noise_autocorrelation      # share of each period's noise passed on to the next
+```
+
+Use it when `fit_metrics()["residual_autocorrelation"]` is above about 0.3. On 100 simulated brands whose
+budgets follow unseen demand, a national model gave these results for one channel's return on ad spend:
+
+| | Median error, independent | Median error, `ar1` | 90% range held the truth, independent | 90% range held the truth, `ar1` |
+|---|---|---|---|---|
+| No lift test | 38.8% | 28.8% | 57 of 100 | 75 of 100 |
+| Six-week stop in 6 of 30 regions | 11.3% | 11.4% | 76 of 100 | 86 of 100 |
+
+The ranges are still somewhat narrow, because spend that follows demand also biases the estimate. A lift
+test removes most of that bias; this setting does not. `python -m benchmarks.noise 100` reproduces the
+table. On the 60 standard brands in `benchmarks/recovery.py`, where little noise carries over, returns
+and ranges barely change: ranges held the truth 96% of the time by default and 97% with `ar1`. On its 60 hard
+brands the figures are 72% and 76%. Fits took about 1.5 times as long there. The carryover is estimated
+once and then treated as known. `GeoMMM` does not have this setting yet.
+
 **Reach and frequency.** For channels bought on reach (connected TV, YouTube), pass
 `reach_frequency={"ctv": ("ctv_reach", "ctv_frequency")}`. The input becomes reach
 times an S-shaped curve in frequency, and `parameters()` reports `optimal_frequency`,

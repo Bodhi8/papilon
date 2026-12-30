@@ -83,7 +83,8 @@ larger than the spend left on record.
 
 The correction matters for a full stop. For spend increases it does not lower the error in today's
 return. The model's 90% range held the true return on 76 of the 100 brands after a full stop on
-national totals, so read it as somewhat narrow: budgets here follow demand the model never sees.
+national totals, so read it as somewhat narrow: budgets here follow demand the model never sees. With
+[`noise="ar1"`](model-families.md) it held on 86.
 `python -m tests.test_regional_lift_test 100` reproduces the table to within a few tenths of a point, and
 [Geo Holdout Test or Spend Increase?](https://papilon-mmm.com/articles/geo-holdout-test-or-spend-increase/)
 describes the simulation.

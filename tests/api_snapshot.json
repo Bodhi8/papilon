@@ -588,7 +588,8 @@
    "events",
    "link",
    "saturation_prior",
-   "saturate_first"
+   "saturate_first",
+   "noise"
   ]
  },
  "papilon.MarketingGraph": {
@@ -1367,7 +1368,8 @@
    "events",
    "link",
    "saturation_prior",
-   "saturate_first"
+   "saturate_first",
+   "noise"
   ]
  },
  "papilon.mmm.delayed_adstock": {

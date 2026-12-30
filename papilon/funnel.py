@@ -165,16 +165,17 @@ def split_channel(model: MMM, channel: str, campaigns: pd.DataFrame, spread: flo
     ad = np.stack([model._lagged(S[:, k]) @ kern.T for k in range(K)], axis=2)       # (T, n, campaigns)
     share = ad / np.maximum(ad.sum(axis=2, keepdims=True), 1e-12)
     roas, sds = np.empty((n, K)), np.empty((n, K))
-    Vn, X = model._vn, model._base_x
+    Vn, X = model._vn, model._white(model._base_x)
     for i in range(n):
         C = share[:, i] * eff[:, i, j][:, None]                           # contribution of each campaign at the channel's return
-        r = model.y - eff[:, i].sum(axis=1)
+        total = C.sum(axis=0)
+        r, C = model._white(model.y - eff[:, i].sum(axis=1)), model._white(C)
         MC, Mr = C - X @ (Vn @ (X.T @ C)), r - X @ (Vn @ (X.T @ r))        # baseline removed
         s2 = max(float(r @ Mr) / T, 1e-12)
         V = np.linalg.inv(C.T @ MC / s2 + np.eye(K) / spread ** 2)
         m = V @ (C.T @ Mr / s2)
         mult = np.maximum(1 + m + np.linalg.cholesky(V) @ rng.standard_normal(K), 0)
-        c = C.sum(axis=0) * mult
+        c = total * mult
         roas[i] = c * eff[:, i, j].sum() / max(c.sum(), 1e-12) * model.y_scale / np.maximum(S.sum(axis=0), 1e-12)
         sds[i] = np.sqrt(np.diag(V))
     learned = 1 - (sds / spread).mean(axis=0)
