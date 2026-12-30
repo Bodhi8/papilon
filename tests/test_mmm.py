@@ -223,3 +223,21 @@ def test_regional_models_keep_their_curves_by_default(monkeypatch):
     m = pp.GeoMMM(df, "sales", ["a", "b", "online_video"], "date", "region")
     assert len(_families(monkeypatch, m)) == 2
     assert len(_families(monkeypatch, m, shape="choose")) == 4
+
+
+def test_a_second_comparison_starts_from_the_curves_the_user_set():
+    r = np.random.default_rng(4)
+    n, x = 156, r.gamma(2, 25, 156)
+    df = pd.DataFrame({"date": pd.date_range("2023-01-02", periods=n, freq="W-MON"), "a": x,
+                       "sales": 500 + 300 * x ** 4 / (x ** 4 + 50 ** 4) + r.normal(0, 5, n)})
+    m = pp.MMM(df, "sales", ["a"], "date", seed=1)
+    names = ["g", "g, s_curve"]
+    assert list(m.compare_carryover({"g": []}, n_starts=1).index) == names
+    assert m.s_curve == ["a"]      # a steep S-curve: the shape is chosen
+    assert list(m.compare_carryover({"g": []}, n_starts=1).index) == names
+    m.compare_carryover({"g": []}, n_starts=1, shape="keep")
+    assert m.s_curve == []
+    m = pp.MMM(df, "sales", ["a"], "date", s_curve=["a"], seed=1)
+    m.compare_carryover({"g": []}, n_starts=1)
+    m.compare_carryover({"g": []}, n_starts=1)
+    assert m.s_curve == ["a"]      # set by the user, so kept

@@ -1089,8 +1089,10 @@ class MMM(ModelTools):
 
         ``candidates`` maps a family name to the channels that use delayed adstock,
         for example ``{"all_geometric": [], "video_delayed": ["online_video"]}``.
-        Time-varying settings from the constructor are kept in every family; use
-        :meth:`compare_models` to compare those too.
+        A family's other channels keep the carryover given to the constructor, except that
+        "delayed" there counts as geometric: the family decides which channels are delayed.
+        Time-varying effects and changepoints from the constructor are kept in
+        every family; use :meth:`compare_models` to compare those too.
 
         ``shape`` says whether the data also choose the curve. To choose it, each family is
         fitted a second time with S-curves on the paid channels that have the default concave
@@ -1108,17 +1110,23 @@ class MMM(ModelTools):
         if shape not in ("auto", "choose", "keep"):
             raise ValueError('shape must be "auto", "choose" or "keep"')
         base = self._fam
+        fam, sat = getattr(self, "_shape_choice", (None, None))
+        if fam is base:   # these S-curves were chosen by an earlier call, not set by the user
+            base = Family(self.channels, base.carry, sat, base.tv, base.cps)
         choose = shape == "choose" or (shape == "auto" and self._long_enough_for_shape())
         curved = dict(base.sat) | {c: "s_curve" for c in self.media
                                    if base.sat[c] == "hill" and c not in self.reach_frequency}
         specs = {}
         for k, v in candidates.items():
-            carry = {c: ("weibull" if base.carry[c] == "weibull" else "geometric") for c in self.channels}
+            carry = {c: ("geometric" if base.carry[c] == "delayed" else base.carry[c]) for c in self.channels}
             carry.update({c: "delayed" for c in v})
-            specs[k] = {"carryover": carry, "saturation": dict(base.sat), "time_varying": list(base.tv)}
+            specs[k] = {"carryover": carry, "saturation": dict(base.sat), "time_varying": list(base.tv),
+                        "changepoints": dict(base.cps)}
             if choose and curved != base.sat:
                 specs[f"{k}, s_curve"] = dict(specs[k], saturation=curved)
-        return self.compare_models(specs, n_draws, n_starts, accept, refine, max_refine)
+        out = self.compare_models(specs, n_draws, n_starts, accept, refine, max_refine)
+        self._shape_choice = (self._fam, dict(base.sat))
+        return out
 
     def _long_enough_for_shape(self) -> bool:
         """At least 156 periods spanning three years, the shortest history the default was shown to help."""

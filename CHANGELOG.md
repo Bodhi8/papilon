@@ -22,6 +22,12 @@
 - `benchmarks/shape_history.py` and `benchmarks/SHAPE_HISTORY.md` hold the test. The leaderboard was
   rerun and has a new entry, "Papilon, concave curves", with the previous default.
 
+### Fixed
+- `compare_carryover` dropped `changepoints` given to `MMM` or `GeoMMM`, and replaced `weibull_cdf`,
+  `binomial` and `none` carryover with geometric, without a warning. It now keeps them in every
+  family. Results change for models that use those settings with `compare_carryover`; refit them.
+  All other models give the same numbers as 1.3.0 for the same seed.
+
 ### Known issue
 - `GeoMMM` ranges are too narrow when regions share shocks such as weather or news. The
   [geo guide](docs/geo.md) has the size of the effect and what to do until it is fixed.
