@@ -357,3 +357,25 @@ def test_bass_recovers_and_forecasts():
     assert s.estimate["market"] == pytest.approx(1e5, rel=0.06) and s.estimate["q"] == pytest.approx(0.4, rel=0.1)
     f = pp.BassDiffusion().fit(y[:10]).forecast(5)
     assert ((f.p05 <= y[10:15]) & (y[10:15] <= f.p95)).mean() >= 0.6
+
+
+def test_compare_carryover_keeps_changepoints(stepped):
+    df, truth, one = stepped
+    m = pp.MMM(df, "sales", ["tv", "search"], "date", changepoints={"tv": [str(DATES[80].date())]},
+               events={"sale": [str(DATES[50].date()), str(DATES[102].date())]}, seed=1)
+    m.compare_carryover({"plain": [], "tv_delayed": ["tv"]}, n_starts=1)
+    assert m.family.cps == one.family.cps
+    assert -0.65 < m.parameters().effect_change["tv"] < -0.3
+    assert inside(m.get_roi(), truth)
+
+
+def test_compare_carryover_keeps_the_carryover_of_other_channels(monkeypatch):
+    df, _ = brand(2)
+    for kind in ("weibull", "weibull_cdf", "binomial", "none"):
+        m = pp.MMM(df, "sales", ["tv", "search"], "date", carryover={"tv": "delayed", "search": kind})
+        seen = {}
+        monkeypatch.setattr(m, "compare_models", lambda specs, *a: seen.update(specs))
+        m.compare_carryover({"plain": [], "tv_delayed": ["tv"], "search_delayed": ["search"]})
+        assert seen["plain"]["carryover"] == {"tv": "geometric", "search": kind}
+        assert seen["tv_delayed"]["carryover"] == {"tv": "delayed", "search": kind}
+        assert seen["search_delayed"]["carryover"] == {"tv": "geometric", "search": "delayed"}

@@ -1087,15 +1087,18 @@ class MMM(ModelTools):
 
         ``candidates`` maps a family name to the channels that use delayed adstock,
         for example ``{"all_geometric": [], "video_delayed": ["online_video"]}``.
-        Saturation and time-varying settings from the constructor are kept in every
-        family; use :meth:`compare_models` to compare those too.
+        A family's other channels keep the carryover given to the constructor, except that
+        "delayed" there counts as geometric: the family decides which channels are delayed.
+        Saturation, time-varying effects and changepoints from the constructor are kept in
+        every family; use :meth:`compare_models` to compare those too.
         """
         base = self._fam
         specs = {}
         for k, v in candidates.items():
-            carry = {c: ("weibull" if base.carry[c] == "weibull" else "geometric") for c in self.channels}
+            carry = {c: ("geometric" if base.carry[c] == "delayed" else base.carry[c]) for c in self.channels}
             carry.update({c: "delayed" for c in v})
-            specs[k] = {"carryover": carry, "saturation": dict(base.sat), "time_varying": list(base.tv)}
+            specs[k] = {"carryover": carry, "saturation": dict(base.sat), "time_varying": list(base.tv),
+                        "changepoints": dict(base.cps)}
         return self.compare_models(specs, n_draws, n_starts, accept, refine, max_refine)
 
     # ---------------------------------------------------------------- results
