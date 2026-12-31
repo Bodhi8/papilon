@@ -20,14 +20,14 @@
   spend on record. `as_lift_test` sets it. Without it, the 11.3% above is 17.8%.
 - The [geo experiments](docs/geo-experiments.md) and [calibration](docs/calibration.md) guides no longer
   recommend `spend_change` for a regional test.
+- `compare_carryover` dropped `changepoints` given to `MMM` or `GeoMMM`, and replaced `weibull_cdf`,
+  `binomial` and `none` carryover with geometric, without a warning. It now keeps them in every
+  family. Results change for models that use those settings with `compare_carryover`; refit them.
 
 ### Changed
 - `as_lift_test` warns when it gets neither `treated_share` nor `geos`. The row it returns is unchanged.
 - New optional parameters: `treated_share` and `data_has_test` in `as_lift_test`, and `share_changed` in lift
   test rows and `Loop.record_test`.
-
-### Unchanged
-- Default models and existing lift test rows give the same numbers as 1.3.0.
 
 ### Changed: `compare_carryover` chooses the curve shape from three years of data
 - With at least 156 periods that span three years, `MMM.compare_carryover` fits each carryover
@@ -49,11 +49,11 @@
 - `benchmarks/shape_history.py` and `benchmarks/SHAPE_HISTORY.md` hold the test. The leaderboard was
   rerun and has a new entry, "Papilon, concave curves", with the previous default.
 
-### Fixed
-- `compare_carryover` dropped `changepoints` given to `MMM` or `GeoMMM`, and replaced `weibull_cdf`,
-  `binomial` and `none` carryover with geometric, without a warning. It now keeps them in every
-  family. Results change for models that use those settings with `compare_carryover`; refit them.
-  All other models give the same numbers as 1.3.0 for the same seed.
+### Unchanged
+- For the same seed, models fitted with `fit` and regional models give the same numbers as 1.3.0, and so does
+  `compare_carryover` on shorter data. The exceptions are the settings `compare_carryover` used to drop,
+  listed under Fixed.
+- Existing lift test rows are read as before.
 
 ### Known issue
 - `GeoMMM` ranges are too narrow when regions share shocks such as weather or news. The
