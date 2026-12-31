@@ -141,14 +141,16 @@ class ModelTools:
 
         A good fit does not show that channel returns are right. ``residual_autocorrelation``
         above about 0.3 means the baseline is missing something that moves slowly;
-        see :meth:`compare_baselines`.
+        see :meth:`compare_baselines` and ``noise="ar1"``. With ``noise="ar1"`` it is what is
+        left after the carryover the model allows for.
         """
         self._require_fit()
         y, f, _ = self._fitted()
         e = y - f
+        w = self._white(np.log(y / f) if self._rho and self._log else e)
         return pd.Series({"r_squared": 1 - e.var() / y.var(), "mape": np.mean(np.abs(e / y)),
                           "wmape": np.abs(e).sum() / np.abs(y).sum(),
-                          "residual_autocorrelation": np.corrcoef(e[1:], e[:-1])[0, 1], "periods": len(y)})
+                          "residual_autocorrelation": np.corrcoef(w[1:], w[:-1])[0, 1], "periods": len(y)})
 
     def review(self) -> pd.DataFrame:
         """A health check of the fitted model: one row per check, with pass, look or fail.
@@ -168,7 +170,7 @@ class ModelTools:
         add("fit", "pass" if m.r_squared > 0.6 else "look", f"R squared {m.r_squared:.2f}, MAPE {m.mape:.1%}")
         ac = m.residual_autocorrelation
         add("residual pattern", "pass" if abs(ac) < 0.3 else "look",
-            f"residual autocorrelation {ac:.2f}" + ("" if abs(ac) < 0.3 else "; try a more flexible baseline"))
+            f"residual autocorrelation {ac:.2f}" + ("" if abs(ac) < 0.3 else "; try noise=\"ar1\" or a more flexible baseline"))
         base = self._fitted()[2]
         neg = float(np.mean(base < 0))
         add("baseline", "pass" if neg == 0 else "look" if neg < 0.1 else "fail",

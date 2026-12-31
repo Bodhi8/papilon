@@ -87,10 +87,11 @@ class Loop:
 
     # ------------------------------------------------------------------ learn
     def record_test(self, channel: str, start, end, lift: float, se: float, factor: float | None = None,
-                    spend_change: float | None = None, readout: int | None = None) -> None:
+                    spend_change: float | None = None, readout: int | None = None,
+                    share_changed: float | None = None) -> None:
         """Add an experiment result. ``lift`` is incremental outcome (test versus no test) over
         the test and ``readout`` periods; ``factor`` is the change the test made to the channel's
-        spend relative to the spend recorded in the data, or give ``spend_change``."""
+        spend relative to the spend recorded in the data, or give ``spend_change``. ``share_changed``: see ``lift_tests`` in :class:`papilon.MMM`."""
         t = {"channel": channel, "start": start, "end": end, "lift": float(lift), "se": float(se)}
         if factor is not None:
             t["factor"] = float(factor)
@@ -98,6 +99,8 @@ class Loop:
             t["spend_change"] = float(spend_change)
         if readout is not None:
             t["readout"] = int(readout)
+        if share_changed is not None:
+            t["share_changed"] = float(share_changed)
         self.tests.append(t)
 
     def _score_pending(self, new: pd.DataFrame) -> dict | None:

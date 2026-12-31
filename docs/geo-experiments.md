@@ -40,13 +40,56 @@ pp.GeoLiftTest(df, "sales", "date", "region", treated, start, end).placebo_error
 `placebo_error` is the root mean squared lift, in percentage points, when nothing happened:
 the smallest lift this design can tell from noise is about twice that.
 
-**Into the marketing mix model.** A test calibrates the MMM on the weeks it ran:
+**Into the marketing mix model.** A test calibrates the MMM on the weeks it ran. Tell the model
+what the test regions ran (`factor`: 0 for a full stop, 2 for doubled spend) and how large they
+are (`treated_share`). `as_lift_test` divides the lift and its standard error by that share, so
+the row says what the same change would have done everywhere:
 
 ```python
-row = test.result.as_lift_test("paid_social", "2026-03-02", "2026-03-29",
-                               spend_change=-48_000)   # the spend the holdout regions did not get
-model = pp.MMM(national_df, "sales", media, "date", lift_tests=[row])
+treated = ["denver", "omaha", "tulsa"]
+before = df[df.date < "2026-03-02"].groupby("region")["paid_social"].sum()
+share = before[treated].sum() / before.sum()       # test regions' share of the channel's spend
+
+row = test.result.as_lift_test("paid_social", "2026-03-02", "2026-03-29", factor=0, treated_share=share)
+row["readout"] = 0      # weeks after the test that the measured lift includes
+
+national = df.groupby("date", as_index=False)[["sales"] + media].sum()
+model = pp.MMM(national, "sales", media, "date", lift_tests=[row])
 ```
+
+National spend in the test weeks already includes the change the test made. The row carries
+`share_changed`, so the model works back to the spend there would have been without the test and
+measures the lift from there. The scaling assumes the test regions respond like the rest of the country.
+
+To fit only the regions the test left alone, divide by their spend and say the data has no test in it:
+`share = before[treated].sum() / before.drop(treated).sum()`, then
+`as_lift_test(..., treated_share=share, data_has_test=False)`.
+
+**Do not enter a regional test as `spend_change`.** Three regions going dark might cut national
+spend by a fifth. Given that total, the model reads a small cut everywhere, a gentle move along the
+top of the curve, when the test was a drop to zero in a few places. `as_lift_test` now warns when it
+gets neither `treated_share` nor `geos`. On 100 simulated brands with known returns, 6 of 30 regions
+changed spend for six weeks. The median error in the channel's return on ad spend was:
+
+| How the test entered the model | Full stop | Doubled spend | Tripled spend |
+|---|---|---|---|
+| `factor` and `treated_share`, fitted on national totals | 11.3% | 36.9% | 37.0% |
+| `factor` and `treated_share`, fitted on the untouched regions | 12.0% | 35.1% | 36.4% |
+| `spend_change`, fitted on national totals | 32.1% | 34.5% | 34.7% |
+
+With 15 of the 30 regions dark, the error was 16.3% on national totals and 38.9% without `share_changed`.
+The old route raises an error once the dark regions held more than half of spend, because the cut is
+larger than the spend left on record.
+
+The correction matters for a full stop. For spend increases it does not lower the error in today's
+return. The model's 90% range held the true return on 76 of the 100 brands after a full stop on
+national totals, so read it as somewhat narrow: budgets here follow demand the model never sees. With
+[`noise="ar1"`](model-families.md) it held on 86.
+`python -m tests.test_regional_lift_test 100` reproduces the table to within a few tenths of a point, and
+[Geo Holdout Test or Spend Increase?](https://papilon-mmm.com/articles/geo-holdout-test-or-spend-increase/)
+describes the simulation.
+
+A [regional model](geo.md) needs no scaling: pass the test regions as `geos`.
 
 **How it compares.** The [placebo benchmark](../benchmarks/PLACEBO_BENCHMARK.md) scores Papilon,
 Meta GeoLift, Google CausalImpact, Google Meridian GeoX and difference in differences on

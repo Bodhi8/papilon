@@ -60,6 +60,8 @@ def save_model(model, path) -> None:
             "date_col": model.date_col}
     if kind == "GeoMMM":
         meta["geo_col"] = model.geo_col
+    if model._rho:
+        meta["noise_autocorrelation"] = model._rho
     buf = io.BytesIO()
     np.savez_compressed(buf, **{k: v for k, v in model._draws.items() if isinstance(v, np.ndarray)})
     with zipfile.ZipFile(Path(path), "w", compression=zipfile.ZIP_DEFLATED) as z:
@@ -98,6 +100,8 @@ def load_model(path):
     else:
         model = MMM(data, carryover=fam["carryover"], saturation=fam["saturation"],
                     time_varying=fam["time_varying"], changepoints=fam.get("changepoints"), seed=meta["seed"], **cfg)
+    if meta.get("noise_autocorrelation"):
+        model._set_rho(meta["noise_autocorrelation"])
     model._draws = draws
     model._fam = Family(model.channels, fam["carryover"], fam["saturation"], fam.get("time_varying"),
                         fam.get("changepoints"))

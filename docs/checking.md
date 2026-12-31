@@ -69,6 +69,8 @@ parameters, and odd periods. Each row says "ok", "look" or "fix".
 leftover pattern in the residuals, a negative baseline, overlapping spend, whether the data
 taught the model anything about each channel, and which channels it cannot rank.
 
+- A "look" on residual pattern means unexplained sales carry over between periods. Try
+  [`noise="ar1"`](model-families.md), which widens or moves the ranges to allow for it.
 - `prior_posterior()` shows each return before and after seeing the data.
 - `prior_sensitivity()` shows how far returns move if the prior were wider or narrower, without refitting.
 - `cross_validate(folds=4)` refits on growing windows and scores each forecast, with the returns each window would have reported.

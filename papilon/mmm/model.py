@@ -230,7 +230,12 @@ class MMM(ModelTools):
         outcome measured over the test plus ``readout`` periods, in target units),
         ``se`` (its standard error), and either ``factor`` (the test multiplied the
         channel's spend by this, 0 for a holdout) or ``spend_change`` (total change in
-        spend over the test). Optional ``readout`` (periods after the test included in
+        spend over the test). A test run in only some regions needs its lift and ``se`` scaled up
+        to the data modeled, with the ``factor`` those regions ran:
+        :meth:`papilon.GeoLiftResult.as_lift_test` does this. Optional ``share_changed`` (with
+        ``factor``): the share of the channel's usual spend that the test changed, when the spend
+        recorded in ``data`` already includes that change. The model then measures the lift from the
+        usual spend, not from the recorded spend. Optional ``readout`` (periods after the test included in
         the measurement, default ``l_max - 1``). The model's predicted lift for the same
         change in the same periods enters the likelihood, so the test calibrates the
         curve at the spend level and season where it ran.
@@ -243,6 +248,12 @@ class MMM(ModelTools):
     escalate : what to do when importance sampling fails its gate: "smc" (default) runs a
         tempered sequential Monte Carlo sampler from the same proposal; "none" keeps the
         failed draws and reports the verdict.
+    noise : "independent" (default) treats each period's unexplained sales as unrelated to the
+        last. "ar1" lets them carry over, as unmeasured demand does: the model is fitted once,
+        the lag-one correlation of its residuals is taken as fixed, and it is fitted again with
+        that much of each period's noise passed on. Ranges are usually more honest when
+        ``fit_metrics()["residual_autocorrelation"]`` is above about 0.3. Fits take about
+        twice as long.
     period : periods per year (52.18 for weekly data).
     seed : random seed for reproducible results.
     """
@@ -278,11 +289,15 @@ class MMM(ModelTools):
         link: str = "identity",
         saturation_prior: dict[str, tuple[float, float]] | None = None,
         saturate_first: list[str] | None = None,
+        noise: str = "independent",
     ) -> None:
+        if noise not in ("independent", "ar1"):
+            raise ValueError('noise must be "independent" or "ar1"')
+        self._noise = noise
         if link not in ("identity", "log"):
             raise ValueError('link must be "identity" or "log"')
         self._log = link == "log"
-        self._config = dict(events=_event_spec(events), link=link, saturate_first=list(saturate_first or []),
+        self._config = dict(noise=noise, events=_event_spec(events), link=link, saturate_first=list(saturate_first or []),
                             saturation_prior={c: list(v) for c, v in (saturation_prior or {}).items()},target=target, media=list(media), date_col=date_col,
                             controls=list(controls or []), yearly_seasonality=yearly_seasonality,
                             trend=trend, l_max=l_max, period=period, alpha_prior=alpha_prior,
@@ -376,22 +391,55 @@ class MMM(ModelTools):
         sds = ([100.0] + ([10.0] if trend else []) + [10.0] * (2 * yearly_seasonality)
                + [10.0] * self._drift + [10.0] * len(self._event_cols) + [20.0] * len(self.controls))
         self._prior_sd = np.array(sds)  # baseline coefficients, in units of sigma
-        v0_inv = np.diag(1 / self._prior_sd ** 2)
-        self._vn_inv = v0_inv + self._base_x.T @ self._base_x
-        self._vn = np.linalg.inv(self._vn_inv)
-        self._proj = self._vn @ self._base_x.T
-        self._logdet_ratio = np.linalg.slogdet(self._vn)[1] - np.sum(np.log(self._prior_sd ** 2))
         self._a0 = 2.0
         self._b0 = 0.1 * float(np.var(self.y))  # weakly informative noise prior
         self._an = self._a0 + n / 2
         self._lags = np.arange(self.l_max)
-        self._lm_const = (-n / 2 * np.log(2 * np.pi) + 0.5 * self._logdet_ratio + self._a0 * np.log(self._b0)
-                          + gammaln(self._an) - gammaln(self._a0))
+        self._set_rho(0.0)
         self._lift = self._parse_lift_tests(lift_tests)
 
         self.gate_results: dict[str, GateResult] = {}
         self.family_probabilities: dict[str, float] = {}
         self._draws: dict[str, np.ndarray] | None = None
+
+    # --------------------------------------------------------------- noise
+    _noise, _rho = "independent", 0.0
+
+    def _white(self, r: np.ndarray) -> np.ndarray:
+        """Remove the part of each period's noise carried over from the last (rows are periods)."""
+        if not self._rho:
+            return r
+        out = np.array(r, dtype=float)
+        out[1:] -= self._rho * r[:-1]
+        out[0] *= np.sqrt(1 - self._rho ** 2)
+        return out
+
+    def _set_rho(self, rho: float) -> None:
+        """Fix the share of noise carried into the next period, and everything that depends on it."""
+        self._rho = float(rho)
+        X = self._white(self._base_x)
+        self._vn_inv = np.diag(1 / self._prior_sd ** 2) + X.T @ X
+        self._vn = np.linalg.inv(self._vn_inv)
+        self._proj = self._vn @ X.T
+        self._logdet_ratio = np.linalg.slogdet(self._vn)[1] - np.sum(np.log(self._prior_sd ** 2))
+        self._lm_const = (-len(self.y) / 2 * np.log(2 * np.pi) + 0.5 * self._logdet_ratio + self._a0 * np.log(self._b0)
+                          + gammaln(self._an) - gammaln(self._a0) + 0.5 * np.log(1 - self._rho ** 2))
+
+    def _learn_rho(self, *gate) -> None:
+        """Fit with independent noise, then fix rho at the lag-one correlation of the residuals (0 to 0.95)."""
+        if self._noise != "ar1":
+            return
+        self._set_rho(0.0)
+        _, z, w, fam = self._gate("noise", self._fam, *gate)
+        P, _ = self._unpack_batch(z[self.rng.choice(len(w), 1000, p=w)], fam)
+        left = self.y[:, None] - self._effects(P, fam=fam).sum(axis=2)
+        e = (left - self._base_x @ self._marginal_parts(left)[0]).mean(axis=1)
+        self._set_rho(np.clip(np.corrcoef(e[1:], e[:-1])[0, 1], 0.0, 0.95) if e.std() > 0 else 0.0)
+
+    @property
+    def noise_autocorrelation(self) -> float:
+        """Share of each period's noise carried into the next: 0 unless ``noise="ar1"``."""
+        return self._rho
 
     # ------------------------------------------------------------- data in
     def _set_shape_options(self, saturation_prior, saturate_first):
@@ -556,12 +604,26 @@ class MMM(ModelTools):
                 raise ValueError("each lift test needs factor or spend_change")
             if factor < 0:
                 raise ValueError("a lift test cannot reduce spend below zero")
+            src = self._src[j]
+            if "share_changed" in t and pd.notna(t.get("share_changed")):
+                share = float(t["share_changed"])
+                if not ("factor" in t and pd.notna(t.get("factor"))) or not 0 < share <= 1:
+                    raise ValueError("share_changed needs factor and must be above 0 and at most 1")
+                kept = 1 - share + share * factor          # recorded spend as a share of usual spend
+                if kept <= 0:
+                    raise ValueError(f"lift test on {c}: the data records no spend in the test, so usual spend is unknown")
+                window = window / kept
+                usual = self.data.copy()
+                u = usual[col].to_numpy(dtype=float).copy()
+                u[r0:r1] = window
+                usual[col] = u
+                src = self._sources(usual)[j]
             cf = self.data.copy()
             v = cf[col].to_numpy(dtype=float).copy()
             v[r0:r1] = window * factor
             cf[col] = v
             src_cf = self._sources(cf)[j]
-            out.append({"j": j, "rows": rows, "src": self._src[j], "src_cf": src_cf,
+            out.append({"j": j, "rows": rows, "src": src, "src_cf": src_cf,
                         "lift": float(t["lift"]) / self.y_scale, "se": float(t["se"]) / self.y_scale,
                         "channel": c, "factor": factor})
         return out
@@ -745,6 +807,7 @@ class MMM(ModelTools):
 
     def _marginal_parts(self, resid: np.ndarray):
         """Posterior mean of the baseline coefficients and the noise scale term, per draw."""
+        resid = self._white(resid)
         mn = self._proj @ resid                                        # (p, n)
         bn = self._b0 + 0.5 * (np.sum(resid * resid, axis=0) - np.sum(mn * (self._vn_inv @ mn), axis=0))
         return mn, bn
@@ -834,7 +897,7 @@ class MMM(ModelTools):
             for j, m, sd in self._roi_idx:
                 r = roas[j].sum() * self.y_scale / self._spend_tot[j]
                 lp += -0.5 * ((r - m) / sd) ** 2 - np.log(sd) - _HALF_LOG_2PI
-            resid = self.y - media
+            resid = self._white(self.y - media)
             mn = self._proj @ resid
             bn = self._b0 + 0.5 * (resid @ resid - mn @ self._vn_inv @ mn)
             out = self._lm_const - self._an * np.log(bn) + lp
@@ -1035,6 +1098,7 @@ class MMM(ModelTools):
             refine: float = 0.01, max_refine: int = 3) -> "MMM":
         """Fit the model with the family set in the constructor."""
         name = self._family_name()
+        self._learn_rho(n_draws, n_starts, accept, refine, max_refine)
         res, z, w, fam = self._gate(name, self._fam, n_draws, n_starts, accept, refine, max_refine)
         self.gate_results = {name: res}
         self.family_probabilities = {name: 1.0}
@@ -1060,6 +1124,7 @@ class MMM(ModelTools):
         which is what a reallocation asks of it; this lets the data vote on the form
         before a plan is built on it.
         """
+        self._learn_rho(n_draws, n_starts, accept, refine, max_refine)      # one value, so evidence is comparable
         fitted = {}
         for name, spec in candidates.items():
             fam = Family.from_spec(self.channels, spec)
@@ -1623,6 +1688,17 @@ class MMM(ModelTools):
                                 "coverage_90": float(np.mean((actual >= out.p05) & (actual <= out.p95)))}
         return out
 
+    def _carry_noise(self, e, stationary=False):
+        """Noise paths from independent shocks (rows are periods), starting at rest or from the long-run spread."""
+        if not self._rho:
+            return e
+        out = np.array(e, dtype=float)
+        if stationary:
+            out[0] /= np.sqrt(1 - self._rho ** 2)
+        for t in range(1, len(out)):
+            out[t] += self._rho * out[t - 1]
+        return out
+
     def _simulated_worlds(self, n_worlds, rng, confounded):
         """Copies of the data with sales redrawn from known parameters: (data, true ROAS, true steady-state value)."""
         d, k = self._draws, len(self.media)
@@ -1631,7 +1707,7 @@ class MMM(ModelTools):
         eff = self._effects(truth)                                      # (T, worlds, k)
         mn, bn = self._marginal_parts(self.y[:, None] - eff.sum(axis=2))
         sigma = np.sqrt(bn / (self._an - 1))
-        y_sim = self._base_x @ mn + eff.sum(axis=2) + rng.normal(size=(len(self.y), n_worlds)) * sigma
+        y_sim = self._base_x @ mn + eff.sum(axis=2) + self._carry_noise(rng.normal(size=(len(self.y), n_worlds)), True) * sigma
         y_sim = np.exp(y_sim + self._y_shift) if self._log else y_sim * self.y_scale
         for c, strength in confounded.items():
             x = self.spend_raw[:, self.media.index(c)]
@@ -1791,7 +1867,15 @@ class MMM(ModelTools):
         lev = 1 + np.einsum("ij,jk,ik->i", xh, self._vn, xh)
         scale = np.sqrt(bn / self._an * lev[:, None])
         rng = np.random.default_rng(self.seed + 1 if seed is None else seed)
-        draws = mean + scale * rng.standard_t(2 * self._an, size=mean.shape)
+        if self._rho:           # the last period's noise fades out, and new shocks build on each other
+            fade = self._rho ** np.arange(1, len(xh) + 1)[:, None]
+            x_last = self._base_x[-1:]
+            mean = mean + fade * (self.y[-1] - x_last @ mn - fit_eff[-1].sum(axis=1)[None])
+            sigma = np.sqrt(2 * bn / rng.chisquare(2 * self._an, mean.shape[1]))
+            coef = np.linalg.cholesky(self._vn) @ rng.standard_normal(mn.shape)
+            draws = mean + sigma * ((xh - fade * x_last) @ coef + self._carry_noise(rng.standard_normal(mean.shape)))
+        else:
+            draws = mean + scale * rng.standard_t(2 * self._an, size=mean.shape)
         if self._log:
             level = np.exp(mean + self._y_shift)
             return {"draws": np.exp(draws + self._y_shift), "mean": level, "effects": -level[:, :, None] * np.expm1(-eff)}

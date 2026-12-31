@@ -23,6 +23,7 @@ fits   default         Beta(2, 2) carryover prior (Papilon 0.3 behavior)
                        (true ROAS plus noise with sd 0.2, entered as a prior with sd 0.25)
        launch_control  the brand's launch calendar entered as a control (hard worlds)
        launch_lift     launch control plus the paid search lift test
+       ar1             noise that carries over from one week to the next (noise="ar1")
 
 plans  mean            maximize expected sales, each channel 0 to 3x history (0.3 default)
        cap25           same, each channel within 25% of current spend
@@ -89,7 +90,8 @@ def one_world(args):
     fits = {"default": {}, "short_carry": {"alpha_prior": (1.5, 3.0)}, "lift_search": lift,
             # the brand knows its own launch calendar and gives it to the model
             "launch_control": {"extra_controls": ["launch"]},
-            "launch_lift": {"extra_controls": ["launch"], **lift}}
+            "launch_lift": {"extra_controls": ["launch"], **lift},
+            "ar1": {"noise": "ar1"}}
     fits = {k: fits[k] for k in fit_names}
     df["launch"] = W.run["launch"][:, i]
     out = {"world": i, "hard": hard, "best_gain": best_gain, "fits": {}}
