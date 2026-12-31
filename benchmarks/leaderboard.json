@@ -1,5 +1,5 @@
 {
-  "papilon": "1.1.0",
+  "papilon": "1.3.0",
   "pycausalsim": "0.7.0",
   "seed": 7,
   "brands_per_track": 16,
@@ -7,9 +7,17 @@
     "standard": {
       "Papilon 1.0, defaults": {
         "brands": 16,
+        "coverage_90": 0.953125,
+        "abs_error": 0.327928618049301,
+        "bias": 0.11435762135398707,
+        "plan_capture": 0.46319061671160777,
+        "plan_lost_money": 0.0
+      },
+      "Papilon, concave curves": {
+        "brands": 16,
         "coverage_90": 0.984375,
-        "abs_error": 0.32212440539936055,
-        "bias": 0.12694772993500697,
+        "abs_error": 0.3221244053993606,
+        "bias": 0.12694772993500703,
         "plan_capture": 0.49283174211181663,
         "plan_lost_money": 0.0
       },
@@ -17,7 +25,7 @@
         "brands": 16,
         "coverage_90": 0.953125,
         "abs_error": 0.32102454864406926,
-        "bias": 0.11776116588489534,
+        "bias": 0.1177611658848953,
         "plan_capture": 0.45505196784821156,
         "plan_lost_money": 0.0
       },
@@ -33,8 +41,16 @@
     "hard": {
       "Papilon 1.0, defaults": {
         "brands": 16,
+        "coverage_90": 0.828125,
+        "abs_error": 0.5214395256160065,
+        "bias": 0.30851549817698765,
+        "plan_capture": 0.3793337213850338,
+        "plan_lost_money": 0.3125
+      },
+      "Papilon, concave curves": {
+        "brands": 16,
         "coverage_90": 0.703125,
-        "abs_error": 0.9233051520164183,
+        "abs_error": 0.9233051520164184,
         "bias": 0.8173366737062653,
         "plan_capture": 0.28398770043173927,
         "plan_lost_money": 0.3125
@@ -42,7 +58,7 @@
       "Papilon 1.0, curve shape chosen": {
         "brands": 16,
         "coverage_90": 0.828125,
-        "abs_error": 0.5292204233455381,
+        "abs_error": 0.529220423345538,
         "bias": 0.3181771916876087,
         "plan_capture": 0.3621685130953273,
         "plan_lost_money": 0.25
@@ -59,9 +75,17 @@
     "s_curve": {
       "Papilon 1.0, defaults": {
         "brands": 16,
+        "coverage_90": 0.828125,
+        "abs_error": 0.5074617000524142,
+        "bias": 0.4187922599645957,
+        "plan_capture": 0.3681904927823085,
+        "plan_lost_money": 0.0
+      },
+      "Papilon, concave curves": {
+        "brands": 16,
         "coverage_90": 0.546875,
         "abs_error": 0.7946407477583655,
-        "bias": 0.7806160185907838,
+        "bias": 0.7806160185907837,
         "plan_capture": 0.3848093065394723,
         "plan_lost_money": 0.0625
       },

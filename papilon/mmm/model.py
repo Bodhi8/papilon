@@ -49,6 +49,8 @@ from .tools import ModelTools
 __all__ = ["MMM", "GateResult"]
 
 _SHAPE_MU, _SHAPE_SD = float(np.log(1.5)), 0.4  # prior on the Hill shape of S-curve channels
+# compare_carryover lets the data choose the curve shape by default from this much history
+_SHAPE_MIN_PERIODS, _SHAPE_MIN_SPAN = 156, pd.Timedelta(weeks=156)
 
 
 CARRYOVER_KINDS = ("geometric", "delayed", "weibull", "weibull_cdf", "binomial", "none")
@@ -1147,21 +1149,54 @@ class MMM(ModelTools):
 
     def compare_carryover(self, candidates: dict[str, list[str]], n_draws: int = 4000,
                           n_starts: int = 3, accept: float = 0.10, refine: float = 0.01,
-                          max_refine: int = 3) -> pd.DataFrame:
+                          max_refine: int = 3, shape: str = "auto") -> pd.DataFrame:
         """Fit each carryover family, compare them by marginal likelihood, keep the winner.
 
         ``candidates`` maps a family name to the channels that use delayed adstock,
         for example ``{"all_geometric": [], "video_delayed": ["online_video"]}``.
-        Saturation and time-varying settings from the constructor are kept in every
-        family; use :meth:`compare_models` to compare those too.
+        A family's other channels keep the carryover given to the constructor, except that
+        "delayed" there counts as geometric: the family decides which channels are delayed.
+        Time-varying effects and changepoints from the constructor are kept in
+        every family; use :meth:`compare_models` to compare those too.
+
+        ``shape`` says whether the data also choose the curve. To choose it, each family is
+        fitted a second time with S-curves on the paid channels that have the default concave
+        curve, as ``"<family>, s_curve"``. Channels given another curve or a reach and
+        frequency pair keep what they have.
+
+        - ``"auto"`` (default): choose with at least 156 periods that span three years, and
+          keep the constructor's curves otherwise. Regional models always keep them.
+        - ``"choose"``: choose whatever the length of the data.
+        - ``"keep"``: compare carryover only.
+
+        On two years of data or less the comparison finds S-curves that are not there and
+        its ranges come out too narrow; see ``benchmarks/SHAPE_HISTORY.md``.
         """
+        if shape not in ("auto", "choose", "keep"):
+            raise ValueError('shape must be "auto", "choose" or "keep"')
         base = self._fam
+        fam, sat = getattr(self, "_shape_choice", (None, None))
+        if fam is base:   # these S-curves were chosen by an earlier call, not set by the user
+            base = Family(self.channels, base.carry, sat, base.tv, base.cps)
+        choose = shape == "choose" or (shape == "auto" and self._long_enough_for_shape())
+        curved = dict(base.sat) | {c: "s_curve" for c in self.media
+                                   if base.sat[c] == "hill" and c not in self.reach_frequency}
         specs = {}
         for k, v in candidates.items():
-            carry = {c: ("weibull" if base.carry[c] == "weibull" else "geometric") for c in self.channels}
+            carry = {c: ("geometric" if base.carry[c] == "delayed" else base.carry[c]) for c in self.channels}
             carry.update({c: "delayed" for c in v})
-            specs[k] = {"carryover": carry, "saturation": dict(base.sat), "time_varying": list(base.tv)}
-        return self.compare_models(specs, n_draws, n_starts, accept, refine, max_refine)
+            specs[k] = {"carryover": carry, "saturation": dict(base.sat), "time_varying": list(base.tv),
+                        "changepoints": dict(base.cps)}
+            if choose and curved != base.sat:
+                specs[f"{k}, s_curve"] = dict(specs[k], saturation=curved)
+        out = self.compare_models(specs, n_draws, n_starts, accept, refine, max_refine)
+        self._shape_choice = (self._fam, dict(base.sat))
+        return out
+
+    def _long_enough_for_shape(self) -> bool:
+        """At least 156 periods spanning three years, the shortest history the default was shown to help."""
+        d = self._dates_fit
+        return len(d) >= _SHAPE_MIN_PERIODS and d[-1] - d[0] + self._step >= _SHAPE_MIN_SPAN
 
     # ---------------------------------------------------------------- results
     def _require_fit(self) -> None:

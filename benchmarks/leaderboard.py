@@ -50,6 +50,17 @@ def papilon_default(df, info):
     return papilon_estimator(carryover=FAMILIES)(df, info)
 
 
+def papilon_concave(df, info):
+    """Carryover chosen by Bayes factor, concave curves only: Papilon's default through 1.3."""
+    import papilon as pp
+    ch = info["media"]
+    m = pp.MMM(df, target=info["target"], media=ch, date_col=info["date_col"], controls=info["controls"], seed=11)
+    m.compare_carryover(FAMILIES, shape="keep")
+    roi = m.get_roi()
+    return {"roas": {c: (roi.loc[c, "roas_mean"], roi.loc[c, "roas_p05"], roi.loc[c, "roas_p95"]) for c in ch},
+            "plan": m.optimize_budget(info["total"])["optimal_spend"].to_numpy()}
+
+
 def papilon_shape_chosen(df, info):
     """Papilon with the saturation shape chosen by Bayes factor."""
     import papilon as pp
@@ -70,9 +81,14 @@ def least_squares(df, info):
 # name -> (function, tracks it enters, one-line description)
 ENTRIES = {
     "Papilon 1.0, defaults": (papilon_default, ["standard", "hard", "s_curve"],
-                              "carryover chosen by Bayes factor, downside-protected plan"),
+                              "the defaults of the Papilon version scored, under the name the monthly series "
+                              "started with; since the release after 1.3 they choose carryover and curve shape "
+                              "together on three years of data; downside-protected plan"),
+    "Papilon, concave curves": (papilon_concave, ["standard", "hard", "s_curve"],
+                                "carryover chosen by Bayes factor with concave curves, the default through 1.3 "
+                                "(`compare_carryover(shape=\"keep\")`)"),
     "Papilon 1.0, curve shape chosen": (papilon_shape_chosen, ["standard", "hard", "s_curve"],
-                                        "also chooses concave or S-shaped saturation by Bayes factor"),
+                                        "delayed video fixed, concave or S-shaped saturation chosen by Bayes factor"),
     "Least squares, fixed adstock": (least_squares, ["standard", "hard", "s_curve"],
                                      "reference baseline: regression on adstocked spend, no saturation"),
 }

@@ -188,7 +188,8 @@
     "n_starts",
     "accept",
     "refine",
-    "max_refine"
+    "max_refine",
+    "shape"
    ],
    "compare_flighting": [
     "channel",
@@ -426,7 +427,8 @@
     "n_starts",
     "accept",
     "refine",
-    "max_refine"
+    "max_refine",
+    "shape"
    ],
    "compare_flighting": [
     "channel",
@@ -1206,7 +1208,8 @@
     "n_starts",
     "accept",
     "refine",
-    "max_refine"
+    "max_refine",
+    "shape"
    ],
    "compare_flighting": [
     "channel",

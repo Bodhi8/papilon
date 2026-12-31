@@ -3,7 +3,8 @@
 Each channel's response has three parts: how spend carries over into later periods,
 how the carried-over spend saturates, and whether the effect is constant. Each part has
 several forms, and `compare_models` lets the data choose between them by marginal
-likelihood.
+likelihood. `compare_carryover` is the shortcut for the most common comparison, described
+[below](#choosing-the-curve-shape).
 
 | Part | Form | Parameters | Use when |
 |---|---|---|---|
@@ -104,3 +105,26 @@ retail calendar is built in; other countries use the optional `holidays` package
 **Saturation priors.** `saturation_prior={"tv": (1.5, 0.3)}` says half-saturation sits near 1.5
 times average spend, give or take 30%. Use it when a platform study or an earlier model
 knows the curve better than this data does.
+
+## Choosing the curve shape
+
+With at least 156 periods that span three years, `compare_carryover` fits every carryover family
+twice, with concave and with S-shaped curves, and the Bayes factor picks among all of them. With
+less data it compares carryover only and keeps the curves the model was given.
+
+The limit comes from 60 simulated brands per track, fitted on 80, 104 and 156 weeks. At 80 and 104
+weeks the comparison often picked S-curves for brands that had none, and the 90% ranges on those
+brands held the truth 85% and 89% of the time instead of 91% and 93%. At 156 weeks that cost was
+gone, and coverage on brands that do have S-curves rose from 54% to 88%.
+[The full table](https://github.com/Bodhi8/papilon/blob/main/benchmarks/SHAPE_HISTORY.md) has the
+other measures. Lengths between 104 and 156 weeks were not tested.
+
+```python
+model.compare_carryover(candidates)                    # three-year rule
+model.compare_carryover(candidates, shape="keep")      # carryover only, as in 1.3
+model.compare_carryover(candidates, shape="choose")    # choose the curve on any length of data
+```
+
+Channels with a curve you set yourself, and reach and frequency channels, keep it. Regional models
+keep their curves unless you pass `shape="choose"`, because the rule was tested on national models.
+Fitting takes about three times as long when the shape is chosen.

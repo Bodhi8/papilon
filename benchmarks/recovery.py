@@ -104,7 +104,8 @@ def one_world(args):
                    controls=ctrl, yearly_seasonality=2, seed=11, **kw)
         fam = m.compare_carryover({"all_geometric": [], "video_delayed": ["online_video"]})
         roi = m.get_roi()
-        rec = {"seconds": time.time() - t0, "video_delayed_prob": float(fam.loc["video_delayed", "probability"]),
+        rec = {"seconds": time.time() - t0, "video_delayed_prob": float(fam.loc[fam.index.str.startswith("video_delayed"), "probability"].sum()),
+               "s_curve_prob": float(fam.loc[fam.index.str.endswith(", s_curve"), "probability"].sum()),
                "pareto_k": {k: g.pareto_k for k, g in m.gate_results.items()}, "roas": {}, "plans": {}}
         for c in CHANNELS:
             tr = truth["channels"][c]["roas"]
