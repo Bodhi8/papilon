@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- `GeoMMM(shared_shocks=True)`: lets weather, news and the economy hit several regions in the same
+  period. Without it, ranges come out too narrow when regions share shocks, the known issue in
+  1.4.0. On 60 simulated brands with 12 regions and three quarters of the noise shared, 90% ranges
+  hold the true return 90% of the time, up from 52%, and the mean error in return falls from 0.44
+  to 0.17. Forecasts, lift tests, saved models and `self_check` use it too. It takes about a third
+  longer to fit. The default is unchanged: the same seed gives the same numbers as 1.4.0.
+- `GeoMMM.shared_noise`: the share of each region's noise that is common to all.
+- `benchmarks/geo_shared.py`.
+
 ## 1.4.0 (2026-12-30)
 
 ### Added
