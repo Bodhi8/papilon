@@ -46,6 +46,27 @@ from .model import _HALF_LOG_2PI, MMM, Family, GateResult  # noqa: F401  (GateRe
 __all__ = ["GeoMMM"]
 
 
+def _common_factor(R: np.ndarray) -> np.ndarray:
+    """Loadings of one common factor on a correlation matrix (iterated principal axis). Each share
+    of variance is kept at or below 0.95, so no region's noise is taken to be wholly shared."""
+    R = np.nan_to_num(R, nan=0.0)
+    np.fill_diagonal(R, 1.0)
+    G = len(R)
+    share = np.full(G, max(float((R.sum() - G) / (G * (G - 1))), 0.0))
+    load = np.sqrt(share)
+    for _ in range(200):
+        H = R.copy()
+        np.fill_diagonal(H, share)
+        vals, vecs = np.linalg.eigh(H)
+        load = vecs[:, -1] * np.sqrt(max(vals[-1], 0.0))
+        new = np.minimum(load ** 2, 0.95)
+        done, share = np.max(np.abs(new - share)) < 1e-6, new
+        if done:
+            break
+    load = np.sign(load) * np.sqrt(share)
+    return load if load.sum() >= 0 else -load
+
+
 class GeoMMM(MMM):
     """Marketing mix model across regions with partial pooling.
 
@@ -64,6 +85,9 @@ class GeoMMM(MMM):
     roi_priors : prior return on spend over all regions, (mean, sd) by channel.
     roas_prior_scale : prior scale for the pooled return on spend (default 2.0).
     escalate : "smc" (default) or "none", as :class:`papilon.MMM`.
+    shared_shocks : let surprises hit several regions in the same period (weather, news, the
+        economy). Off by default, which treats every region's noise as its own and makes
+        ranges too narrow when it is not. See :attr:`shared_noise` for what was found.
     """
 
     def __init__(self, data: pd.DataFrame, target: str, media: list[str], date_col: str, geo_col: str,
@@ -76,7 +100,7 @@ class GeoMMM(MMM):
                  roi_priors: dict | None = None, time_varying: list[str] | None = None, tv_basis: int = 2,
                  changepoints: dict | None = None, baseline_drift: int = 0, events: dict | None = None,
                  saturation_prior: dict | None = None, saturate_first: list[str] | None = None,
-                 link: str = "identity"):
+                 link: str = "identity", shared_shocks: bool = False):
         if link != "identity":
             raise ValueError('regional models support link="identity" only')
         if escalate not in ("smc", "none"):
@@ -89,7 +113,7 @@ class GeoMMM(MMM):
                             reach_frequency=dict(reach_frequency or {}), roi_priors=dict(roi_priors or {}),
                             tv_basis=tv_basis, baseline_drift=baseline_drift, events=_event_spec(events),
                             saturation_prior={c: list(v) for c, v in (saturation_prior or {}).items()},
-                            saturate_first=list(saturate_first or []),
+                            saturate_first=list(saturate_first or []), shared_shocks=bool(shared_shocks),
                             lift_tests=None if lift_tests is None else pd.DataFrame(lift_tests).to_dict("records"))
         self._log, self._y_shift = False, 0.0
         self.target, self.media, self.date_col, self.geo_col = target, list(media), date_col, geo_col
@@ -170,13 +194,17 @@ class GeoMMM(MMM):
         self._Xty = [X.T @ y for X, y in zip(self._X, self._Yn)]
         self._yty = (self._Yn ** 2).sum(axis=1)
         # plug-in noise scale per region (from a rough fit), which sets the pooling prior in sigma units
-        self._s_hat = np.empty(G)
+        self._s_hat, left = np.empty(G), np.empty((G, T))
         for g in range(G):
             F = np.stack([s[1] @ (0.5 ** self._lags / (0.5 ** self._lags).sum()) for s in self._src_g[g]], axis=1)
             Z = np.column_stack([self._X[g], F / (F + 1.0)])
             coef, *_ = np.linalg.lstsq(Z, self._Yn[g], rcond=None)
-            self._s_hat[g] = max(float(np.std(self._Yn[g] - Z @ coef)), 0.02)
+            left[g] = self._Yn[g] - Z @ coef
+            self._s_hat[g] = max(float(np.std(left[g])), 0.02)
         self._p = p
+        self._shared = bool(shared_shocks) and G > 1
+        if self._shared:
+            self._set_shared_noise(_common_factor(np.corrcoef(left)))
         self._obs = self._parse_geo_tests(lift_tests) + [
             {"kind": "roi", "j": self.media.index(c), "value": float(m), "se": float(sd)}
             for c, (m, sd) in self.roi_priors.items()]
@@ -270,6 +298,116 @@ class GeoMMM(MMM):
                               self._Yn[g] @ F + mu / v], axis=1)
         return A, rhs, v, mu
 
+    # Shared shocks. In units of each region's noise scale s_g, the noise of a period is
+    #     e[g] = l_g * (shock common to all) + sqrt(1 - l_g^2) * (its own),   correlation R = ll' + diag(1 - l^2),
+    # with the loadings l fixed from a rough fit, like s_g. All regions are then one linear model, whose
+    # baselines are the same for every draw and are integrated out once.
+    def _set_shared_noise(self, loadings):
+        self._load = loadings
+        G, T, p = len(self.geos), self._T_fit, self._p
+        R = np.outer(loadings, loadings); np.fill_diagonal(R, 1.0)
+        W = np.linalg.inv(R)
+        self._noise_chol = np.linalg.cholesky(R)
+        Xall, Ys = np.concatenate(self._X, axis=1), self._Yn / self._s_hat[:, None]
+        B = (Xall.T @ Xall) * np.kron(W, np.ones((p, p))) + np.diag(np.tile(1 / self._sd_b2, G))
+        Wy = W @ Ys
+        self._j = dict(W=W, Xall=Xall, Binv=np.linalg.inv(B), Wy=Wy, yy=float(np.sum(Ys * Wy)),
+                       rb=np.concatenate([X.T @ w for X, w in zip(self._X, Wy)]), a0=2.0, b0=1.0, an=2.0 + G * T / 2)
+        j = self._j
+        j["bb"] = float(j["rb"] @ j["Binv"] @ j["rb"])
+        j["const"] = (-G * T / 2 * np.log(2 * np.pi) - T / 2 * np.linalg.slogdet(R)[1] - T * np.sum(np.log(self._s_hat))
+                      - 0.5 * np.linalg.slogdet(B)[1] - 0.5 * G * np.sum(np.log(self._sd_b2))
+                      + j["a0"] * np.log(j["b0"]) + gammaln(j["an"]) - gammaln(j["a0"]))
+
+    def _joint_posterior(self, P, fam):
+        """All regions at once: precision S and mean m of the stacked effects (in noise units), the
+        link C from effects to baselines, the scale term, the log evidence, and the features."""
+        j, G, K, p = self._j, len(self.geos), len(self.channels), self._p
+        F = [self._features(P, fam, g) for g in range(G)]
+        Fall = np.concatenate(F, axis=2)                                           # (n, T, GK)
+        mu = (P["beta"][:, None, :] / self._s_hat[None, :, None]).reshape(len(Fall), G * K)
+        v = (np.repeat(P["tau"][:, None, :], G, axis=1).reshape(mu.shape) * mu) ** 2 + 1e-10
+        C = (j["Xall"].T @ Fall) * np.kron(j["W"], np.ones((p, K)))                # (n, Gp, GK)
+        CtB = C.transpose(0, 2, 1) @ j["Binv"]
+        S = (Fall.transpose(0, 2, 1) @ Fall) * np.kron(j["W"], np.ones((K, K))) - CtB @ C
+        S[:, np.arange(G * K), np.arange(G * K)] += 1 / v
+        r = np.concatenate([j["Wy"][g] @ F[g] for g in range(G)], axis=1) + mu / v - CtB @ j["rb"]
+        m = np.linalg.solve(S, r[..., None])[..., 0]
+        sign, logdet = np.linalg.slogdet(S)
+        bn = j["b0"] + 0.5 * (j["yy"] + np.sum(mu * mu / v, axis=1) - j["bb"] - np.sum(m * r, axis=1))
+        ev = j["const"] - 0.5 * logdet - 0.5 * np.sum(np.log(v), axis=1) - j["an"] * np.log(np.maximum(bn, 1e-300))
+        return S, m, C, bn, np.where((sign > 0) & (bn > 0), ev, -np.inf), F
+
+    def _joint_tests(self, P, fam, F):
+        """How each lift test and return prior weighs the stacked effects, shape (draws, tests, GK)."""
+        return np.concatenate([self._obs_row(P, fam, g, F[g]) * self._s_hat[g] for g in range(len(self.geos))], axis=2)
+
+    def _log_post_shared(self, Z, fam):
+        if len(Z) > 500:                                                           # keep memory bounded
+            return np.concatenate([self._log_post_shared(Z[i:i + 500], fam) for i in range(0, len(Z), 500)])
+        P, lp = self._unpack_batch(Z, fam)
+        with np.errstate(all="ignore"):
+            try:
+                S, m, _, bn, ev, F = self._joint_posterior(P, fam)
+            except np.linalg.LinAlgError:
+                return np.full(len(Z), -np.inf)
+            total = lp + ev
+            if self._obs:
+                D = self._joint_tests(P, fam, F)
+                cov = np.einsum("nmk,nkl->nml", D, np.linalg.solve(S, D.transpose(0, 2, 1))) * (bn / self._j["an"])[:, None, None]
+                total = self._add_tests(total, np.einsum("nmk,nk->nm", D, m), cov)
+        return np.where(np.isfinite(total), total, -np.inf)
+
+    def _add_tests(self, total, pred, cov):
+        """Add the log density of the lift tests and return priors given what the sales data predict for them."""
+        M = len(self._obs)
+        r = np.array([o["value"] for o in self._obs])[None] - pred
+        S = cov + np.diag([o["se"] ** 2 for o in self._obs])[None]
+        ok = np.isfinite(S).all(axis=(1, 2)) & np.isfinite(r).all(axis=1)
+        S[~ok], r[~ok] = np.eye(M), 0.0
+        _, ld = np.linalg.slogdet(S)
+        total = total - M * _HALF_LOG_2PI - 0.5 * ld - 0.5 * np.einsum("nm,nm->n", r, np.linalg.solve(S, r[..., None])[..., 0])
+        return np.where(ok, total, -np.inf)
+
+    def _store_shared(self, fam, P, n_keep):
+        G, K, p, j = len(self.geos), len(self.channels), self._p, self._j
+        out = {k: [] for k in ("geo_beta", "geo_coef", "geo_s2")}
+        LB = np.linalg.cholesky(j["Binv"])
+        for i in range(0, n_keep, 500):
+            Q = {k: (a[i:i + 500] if isinstance(a, np.ndarray) and a.ndim and len(a) == n_keep else a) for k, a in P.items()}
+            S, m, C, bn, _, F = self._joint_posterior(Q, fam)
+            n = len(m)
+            s2 = bn / self.rng.standard_gamma(j["an"], n)
+            cov = np.linalg.inv(S) * s2[:, None, None]
+            L = np.linalg.cholesky(0.5 * (cov + cov.transpose(0, 2, 1)) + 1e-12 * np.eye(G * K))
+            b = m + np.einsum("nkl,nl->nk", L, self.rng.standard_normal((n, G * K)))
+            if self._obs:                          # condition the regional effects on the tests
+                D, se = self._joint_tests(Q, fam, F), np.array([o["se"] for o in self._obs])
+                DC = D @ cov
+                r = (np.array([o["value"] for o in self._obs])[None] + se * self.rng.standard_normal((n, len(se)))
+                     - np.einsum("nmk,nk->nm", D, b))
+                k = np.linalg.solve(DC @ D.transpose(0, 2, 1) + np.diag(se ** 2), r[..., None])[..., 0]
+                b = b + np.einsum("nmk,nm->nk", DC, k)
+            base = (j["rb"] - np.einsum("npk,nk->np", C, b)) @ j["Binv"]
+            base = base + (self.rng.standard_normal((n, G * p)) @ LB.T) * np.sqrt(s2)[:, None]
+            out["geo_beta"].append(b.reshape(n, G, K) * self._s_hat[None, :, None])
+            out["geo_coef"].append(base.reshape(n, G, p) * self._s_hat[None, :, None])
+            out["geo_s2"].append(s2[:, None] * self._s_hat[None] ** 2)
+        P.update({k: np.concatenate(v) for k, v in out.items()})
+        self._draws, self._fam = P, fam
+        self._roi_cache = self._roas_cache = self._level_cache = None
+
+    def _noise_draws(self, rng, shape):
+        """Standard normal noise with regions last, correlated across them when shocks are shared."""
+        z = rng.standard_normal(shape + (len(self.geos),))
+        return z @ self._noise_chol.T if self._shared else z
+
+    @property
+    def shared_noise(self) -> pd.Series | None:
+        """Share of each region's noise variance that comes from shocks common to all regions;
+        None unless ``shared_shocks=True``."""
+        return pd.Series(self._load ** 2, index=pd.Index(self.geos, name=self.geo_col), name="shared") if self._shared else None
+
     def _obs_row(self, P, fam, g, F):
         """How each lift test and return prior weighs region g's effects, shape (draws, tests, channels)."""
         D = np.zeros((F.shape[0], len(self._obs), F.shape[2]))
@@ -284,6 +422,8 @@ class GeoMMM(MMM):
 
     def _log_post_batch(self, Z, fam, shaped=None):
         fam = self._as_family(fam, shaped)
+        if self._shared:
+            return self._log_post_shared(np.atleast_2d(Z), fam)
         P, lp = self._unpack_batch(np.atleast_2d(Z), fam)
         total = np.array(lp, dtype=float)
         M = len(self._obs)
@@ -315,13 +455,7 @@ class GeoMMM(MMM):
                         pred += np.einsum("nmk,nk->nm", D, mn[:, p:])
                         cov_o += np.einsum("nmk,nkl->nml", full, half) * (bn / self._an)[:, None, None]
             if M:
-                r = np.array([o["value"] for o in self._obs])[None] - pred
-                S = cov_o + np.diag([o["se"] ** 2 for o in self._obs])[None]
-                ok = np.isfinite(S).all(axis=(1, 2)) & np.isfinite(r).all(axis=1)
-                S[~ok], r[~ok] = np.eye(M), 0.0
-                _, ld = np.linalg.slogdet(S)
-                total = total - M * _HALF_LOG_2PI - 0.5 * ld - 0.5 * np.einsum("nm,nm->n", r, np.linalg.solve(S, r[..., None])[..., 0])
-                total = np.where(ok, total, -np.inf)
+                total = self._add_tests(total, pred, cov_o)
         return np.where(np.isfinite(total), total, -np.inf)
 
     _batch_above = 0
@@ -332,6 +466,8 @@ class GeoMMM(MMM):
     def _store_draws(self, fam, z, w, n_keep=1000):
         idx = self.rng.choice(len(w), n_keep, p=w)
         P, _ = self._unpack_batch(z[idx], fam)
+        if self._shared:
+            return self._store_shared(fam, P, n_keep)
         G, K, p, M = len(self.geos), len(self.channels), self._p, len(self._obs)
         betas, covs = np.empty((n_keep, G, K)), np.empty((n_keep, G, K, K))
         s2, rows, cross = np.empty((n_keep, G)), [], []
@@ -505,6 +641,7 @@ class GeoMMM(MMM):
         dates = pd.DatetimeIndex(sorted(f[self.date_col].unique()))
         rng = np.random.default_rng(self.seed + 1 if seed is None else seed)
         draws, effects = [], []
+        noise = self._noise_draws(rng, (len(d["beta"]), len(dates))) if self._shared else None
         for g, geo in enumerate(self.geos):
             fg = f[f[self.geo_col] == geo].sort_values(self.date_col).reset_index(drop=True)
             if list(fg[self.date_col]) != list(dates):
@@ -513,7 +650,8 @@ class GeoMMM(MMM):
             F = self._features(d, self._fam, g, self._geo_sources(both, g), np.arange(T, T + len(fg)))
             eff = F * d["geo_beta"][:, g, None, :]                                   # (n, h, K)
             mean = d["geo_coef"][:, g] @ self._design(fg, T).T + eff.sum(axis=2)
-            draws.append((mean + rng.standard_normal(mean.shape) * np.sqrt(d["geo_s2"][:, g])[:, None]).T * self._y_g[g])
+            e = rng.standard_normal(mean.shape) if noise is None else noise[:, :, g]
+            draws.append((mean + e * np.sqrt(d["geo_s2"][:, g])[:, None]).T * self._y_g[g])
             effects.append(eff.transpose(1, 0, 2) * self._y_g[g])
         return {"dates": dates, "draws": np.stack(draws, axis=2), "effects": np.stack(effects, axis=2)}
 
@@ -671,8 +809,10 @@ class GeoMMM(MMM):
         c = self._geo_contrib(P=truth)                                               # (worlds, G, T, K)
         for w in range(n_worlds):
             df, tw = self.data.copy(), {k: v[w: w + 1] for k, v in truth.items()}
+            noise = self._noise_draws(rng, (self._T_fit,)) if self._shared else None
             for g, geo in enumerate(self.geos):
-                y = ((self._X[g] @ truth["geo_coef"][w, g] + rng.normal(size=self._T_fit) * np.sqrt(truth["geo_s2"][w, g])) * self._y_g[g]
+                e = rng.normal(size=self._T_fit) if noise is None else noise[:, g]
+                y = ((self._X[g] @ truth["geo_coef"][w, g] + e * np.sqrt(truth["geo_s2"][w, g])) * self._y_g[g]
                      + c[w, g].sum(axis=1))
                 for ch, strength in confounded.items():
                     x = self._S_raw[g, :, self.media.index(ch)]

@@ -13,20 +13,27 @@ model.pooling()                  # how much effects differ across regions
 model.optimize_budget(total)     # national plan, each channel split across regions as it was
 ```
 
-**Read the ranges with care.** `GeoMMM` treats each region's surprises as independent of the
-others. Real regions share weather, news and the economy, and then its ranges come out too
-narrow. On 60 simulated brands with 12 regions, where three quarters of the weekly noise (by variance) was
-shared by all regions, the 90% ranges held the true return 83% of the time. A national `MMM`
-fitted to the same sales added up held it 97% of the time, with ranges about 30% wider.
-`self_check` does not catch this, because its simulated regions do not share shocks.
+**When regions share shocks.** Real regions share weather, news and the economy. By default
+`GeoMMM` treats each region's surprises as its own, and then its ranges come out too narrow.
+Turn on `shared_shocks` to model the common part:
 
-Until this is fixed:
+```python
+model = pp.GeoMMM(df, "sales", media, "date", geo_col="region", shared_shocks=True).fit()
+model.shared_noise               # share of each region's noise that is common to all
+```
 
-- Fit `MMM` on the national totals as well. Where the two disagree, trust the wider range.
-- Treat a regional plan's expected gain as optimistic. In the same test, plans delivered 62% of the
-  gain they promised.
-- Confirm large moves with a [geo experiment](geo-experiments.md). Its range is built from the
-  regions left alone, so this problem does not affect it.
+Simulated brands with 12 regions, 60 per row (`benchmarks/geo_shared.py`). "Held" is how often
+the 90% range held the true return; "error" is the mean error in return:
+
+| Noise shared by regions | Default held | Default error | `shared_shocks` held | `shared_shocks` error | National `MMM` held | National `MMM` error |
+|---|---|---|---|---|---|---|
+| None | 87% | 0.20 | 91% | 0.20 | 91% | 0.25 |
+| Half, unevenly | 62% | 0.36 | 92% | 0.21 | 96% | 0.36 |
+| Three quarters | 52% | 0.44 | 90% | 0.17 | 96% | 0.39 |
+
+The size of the shared part is estimated once from a rough fit and then treated as known. The
+simulation has a single common shock. Shocks that hit only a group of neighbouring regions are not
+modelled, so still confirm large moves with a [geo experiment](geo-experiments.md).
 
 **How it works.** Curve shapes (carryover, saturation) are shared by all regions, in each
 region's own spend units, so a small region and a large one saturate at the same share
